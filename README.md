@@ -1,0 +1,424 @@
+# Local-Event Hub
+
+A production-minded community events calendar with a **free browsing tier** and a
+**server-enforced Premium membership**. Browse local events for free; Premium
+unlocks VIP events, RSVPs, reminders, saved events, offline sync, and a personal
+schedule.
+
+Built with Next.js 15 (App Router), TypeScript (strict), Tailwind CSS,
+shadcn/ui-style primitives, Prisma + PostgreSQL (Neon-compatible), Auth.js v5,
+Stripe Billing, Zod, and Resend.
+
+---
+
+## Contents
+
+- [Quick start](#quick-start)
+- [Demo accounts](#demo-accounts)
+- [How Premium works](#how-premium-works)
+- [Routes](#routes)
+- [Environment variables](#environment-variables)
+- [Stripe setup](#stripe-setup)
+- [Testing](#testing)
+- [Security notes](#security-notes)
+- [Project structure](#project-structure)
+- [Deployment](#deployment)
+
+---
+
+## Quick start
+
+**Requirements:** Node.js 20.9+, npm, and PostgreSQL 15+ (local Docker or Neon).
+
+```bash
+# 1. Install dependencies
+npm install
+
+# 2. Create your environment file
+cp .env.example .env
+# Edit DATABASE_URL, AUTH_SECRET, and NEXT_PUBLIC_APP_URL at minimum.
+
+# 3. Apply the schema and generate the client
+npx prisma migrate deploy
+npx prisma generate
+
+# 4. Seed categories, venues, events, and demo users
+npm run db:seed
+
+# 5. Start the app (defaults to port 3100)
+npm run dev
+# → http://localhost:3100
+```
+
+A local PostgreSQL container used during development:
+
+```bash
+docker run --name localhub-postgres \
+  -e POSTGRES_USER=localhub \
+  -e POSTGRES_PASSWORD=localhub_dev_password \
+  -e POSTGRES_DB=localhub \
+  -p 5433:5432 -d postgres:16-alpine
+```
+
+```env
+DATABASE_URL="postgresql://localhub:localhub_dev_password@localhost:5433/localhub?schema=public"
+DIRECT_URL="postgresql://localhub:localhub_dev_password@localhost:5433/localhub?schema=public"
+```
+
+### Useful scripts
+
+| Script | Purpose |
+| --- | --- |
+| `npm run dev` | Start Next.js on port 3100 |
+| `npm run build` | `prisma generate` + production build |
+| `npm run start` | Serve the production build on port 3100 |
+| `npm run typecheck` | TypeScript, no emit |
+| `npm run lint` | ESLint via `next lint` |
+| `npm test` | Vitest unit + guard integration tests |
+| `npm run db:push` / `db:migrate` | Apply schema changes |
+| `npm run db:deploy` | Apply committed migrations (production) |
+| `npm run db:seed` | Seed demo data (idempotent) |
+| `npm run db:studio` | Open Prisma Studio |
+| `npm run db:reset` | Drop, migrate, and reseed |
+
+---
+
+## Demo accounts
+
+Seeded by `prisma/seed.ts`. **Development only — never use these credentials in
+production.**
+
+| Role | Email | Password | Membership |
+| --- | --- | --- | --- |
+| Admin | `admin@localhub.dev` | `Admin12345!` | Free (admin console access) |
+| Premium | `premium@localhub.dev` | `Premium12345!` | Active monthly |
+| Free | `free@localhub.dev` | `Free12345!` | No subscription |
+| Past due | `pastdue@localhub.dev` | `Premium12345!` | `past_due` inside grace |
+| Canceled | `canceled@localhub.dev` | `Premium12345!` | Canceled, active until period end |
+| Unverified | `unverified@localhub.dev` | `Free12345!` | Free, email not verified |
+
+The seed also creates RSVPs, reminders, saved events, and audit-log entries so
+each dashboard has realistic content.
+
+> In development, `ENABLE_DEV_BILLING=true` enables a billing simulator at
+> `POST /api/billing/dev-upgrade`. It grants an active 30-day membership without
+> Stripe. It returns `404` when disabled and is always disabled in production.
+
+> The seed also creates one **pending UPI payment** for the free demo user. Sign in
+> as the admin and open `/admin/payments` to approve or reject it and watch premium
+> access change.
+
+---
+
+## How Premium works
+
+`lib/entitlement.ts` is the **single source of truth**. Every page, server
+action, and API route resolves entitlement from the subscription row in the
+database — never from a cookie, query parameter, or client value.
+
+Premium access is granted when:
+
+| Subscription status | Access |
+| --- | --- |
+| `active` / `trialing` | Premium until `currentPeriodEnd` |
+| `active` with `cancelAtPeriodEnd` | Premium until `currentPeriodEnd` |
+| `canceled` | Premium until `currentPeriodEnd` |
+| `past_due` | Premium until `currentPeriodEnd + 3 days` (dunning grace) |
+| `unpaid`, `incomplete`, `incomplete_expired`, `paused` | Free |
+| Any status after its window | Free |
+
+Guards in `lib/guards.ts` enforce this consistently:
+
+- Pages: `requirePremiumPage(feature, nextPath)` → redirect to
+  `/pricing?locked=<feature>`.
+- APIs: `requireApiPremium(feature)` → `403 premium_required`; unauthenticated
+  requests → `401 unauthenticated`; unverified email → `403 email_unverified`.
+- Admin pages/APIs require `role === 'ADMIN'`.
+
+VIP content is filtered **server-side**. Free users:
+
+- never receive VIP rows from `/api/events` or `/calendar`;
+- see only a count/teaser lock on browse pages;
+- get a locked VIP detail page with no description, venue, RSVP, or calendar
+  links;
+- receive `403` from `/api/events/<vip-slug>` and the `.ics` endpoint.
+
+Stripe price IDs (`STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_ANNUAL`) are read only on
+the server. The client sends `monthly` or `annual`, never a price ID.
+
+Manual UPI payments use the same subscription row: approval sets `status` to
+`active`, writes `priceId` `upi_manual_monthly` / `upi_manual_yearly`, and extends
+`currentPeriodEnd` by 30 or 365 days. Renewing early stacks on top of remaining
+paid time. The same entitlement helper therefore gates both payment methods.
+
+---
+
+## Routes
+
+### Public
+
+| Route | Description |
+| --- | --- |
+| `/` | Marketing home with featured events |
+| `/events` | Searchable, filterable event browse |
+| `/events/[slug]` | Event detail (VIP detail is locked for free users) |
+| `/calendar` | Month/week calendar |
+| `/pricing` | Free vs Premium plans |
+| `/login`, `/signup` | Email/password auth |
+| `/forgot-password`, `/reset-password` | Password reset |
+| `/verify-email` | Email verification |
+| `/privacy`, `/terms`, `/cookies`, `/security` | Legal and security pages |
+| `/offline` | Offline/PWA explanation (premium sync) |
+
+### Authenticated / Premium
+
+| Route | Access |
+| --- | --- |
+| `/dashboard` | Premium |
+| `/events/[slug]/rsvp` | Signed in; Premium for VIP |
+| `/reminders` | Premium |
+| `/vip` | Premium |
+| `/account` | Signed in |
+| `/account/billing` | Signed in |
+| `/admin`, `/admin/events/*` | Admin |
+| `/admin/payments` | Admin — approve/reject UPI payments |
+
+### APIs
+
+| Route | Notes |
+| --- | --- |
+| `GET /api/events` | Public list; VIP filtered unless premium |
+| `GET /api/events/[slug]` | VIP detail returns `403` for free users |
+| `POST /api/events/[slug]/rsvp` | Verified user; Premium for VIP |
+| `GET /api/events/[slug]/ics` | Premium for VIP |
+| `GET/POST/DELETE /api/reminders` | Premium |
+| `GET/POST/DELETE /api/saved` | Premium |
+| `POST /api/billing/checkout` | Signed in and verified |
+| `GET /api/billing/return` | Stripe success return; reconciles the session |
+| `POST /api/billing/portal` | Signed in |
+| `POST /api/billing/dev-upgrade` | Development only |
+| `POST /api/offline/sync` | Premium |
+| `GET /api/account/export` | GDPR data export |
+| `POST /api/webhooks/stripe` | Raw-body signature verification |
+| `GET /api/cron/reminders` | Requires `CRON_SECRET` in production |
+| `/api/auth/[...nextauth]` | Auth.js handlers |
+
+---
+
+## Environment variables
+
+See [`.env.example`](./.env.example) for the full annotated list.
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | Yes | Pooled PostgreSQL connection string |
+| `DIRECT_URL` | Recommended | Direct connection for migrations |
+| `AUTH_SECRET` | Yes | Auth.js JWT/session signing secret |
+| `AUTH_URL` / `NEXT_PUBLIC_APP_URL` | Yes | Canonical app origin |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional | Enables Google sign-in |
+| `STRIPE_SECRET_KEY` | Card payments | Stripe API key |
+| `STRIPE_WEBHOOK_SECRET` | Card payments | Endpoint signing secret |
+| `STRIPE_PRICE_MONTHLY` / `STRIPE_PRICE_ANNUAL` | Card payments | Recurring Price IDs |
+| `UPI_ID` | UPI payments | GPay/PhonePe/Paytm ID that receives money |
+| `UPI_PAYEE_NAME` | No | Name shown in the UPI app |
+| `UPI_QR_IMAGE_PATH` | No | Optional static QR image in `/public` |
+| `UPI_MONTHLY_PRICE_INR` / `UPI_YEARLY_PRICE_INR` | No | Plan prices in rupees (default 99 / 499) |
+| `RESEND_API_KEY` / `EMAIL_FROM` | Recommended | Transactional email |
+| `ENABLE_DEV_BILLING` | No | `true` only for local demos |
+| `RATE_LIMIT_SALT` | Yes | Salt for hashed rate-limit identities |
+| `CRON_SECRET` | Production | Bearer secret for reminder cron |
+| `UPSTASH_REDIS_REST_URL` / `_TOKEN` | Optional | Reserved; DB limiter is default |
+
+Production fails fast if required secrets are missing (`lib/env.ts`).
+
+---
+
+## UPI setup (India, no gateway fee)
+
+1. Put the UPI ID that should receive payments in `UPI_ID` (this build uses
+   `itzrithvik769@okaxis`, payee `Itz Rithvik`). Money settles directly to that
+   account — there is no gateway and no platform fee.
+2. Optionally set `UPI_MONTHLY_PRICE_INR` and `UPI_YEARLY_PRICE_INR`.
+3. If you only have a QR **image** (the GPay scanner), save it under `public/`
+   and set `UPI_QR_IMAGE_PATH="/your-qr.png"`. Otherwise a QR is generated that
+   already includes the plan amount. Dynamic QR wins when both are set.
+4. Members pay from `/account/billing#upi` and submit the 12-digit UTR.
+5. Verify the UTR in your bank/UPI app, then approve it at `/admin/payments`.
+   Approval extends premium time; rejection asks the member to try again.
+
+Security properties of this path:
+
+- Submitting a UTR never grants access; only an admin approval does.
+- Approval is transactional and idempotent, and an admin cannot approve their
+  own payment.
+- Duration is derived from the plan and enforced by a database CHECK constraint.
+- Submit and review actions are rate-limited per user/admin and per hashed IP.
+- Payment actions require a same-origin request and a verified email address.
+- UTRs are unique and audit logs keep only the last four characters.
+
+Manual payments are intentionally **one-time**: each approved payment grants 30
+or 365 days. There is no auto-renew, so a member simply pays again when it ends.
+
+Production validation accepts either a complete Stripe configuration or a UPI
+destination, so a UPI-only deployment is valid.
+
+---
+
+## Stripe setup
+
+1. Create two recurring Prices in Stripe: monthly ($7) and annual ($60).
+2. Set `STRIPE_SECRET_KEY`, `STRIPE_PRICE_MONTHLY`, and `STRIPE_PRICE_ANNUAL`.
+3. Forward webhooks locally:
+
+   ```bash
+   stripe listen --forward-to http://localhost:3100/api/webhooks/stripe
+   ```
+
+   Copy the printed `whsec_...` into `STRIPE_WEBHOOK_SECRET`.
+
+4. In production, add the endpoint
+   `https://your-domain/api/webhooks/stripe` and subscribe to:
+
+   - `checkout.session.completed`
+   - `customer.subscription.created`
+   - `customer.subscription.updated`
+   - `customer.subscription.deleted`
+   - `invoice.payment_succeeded`
+   - `invoice.payment_failed`
+
+### Webhook guarantees
+
+- Raw request body is passed to `stripe.webhooks.constructEvent` — no JSON
+  re-serialization.
+- `WebhookEvent` provides idempotency: the event ID is claimed before any
+  mutation. Duplicate deliveries return `{ status: "duplicate" }` with no side
+  effects. Failed events release their claim so Stripe retries can succeed.
+- Subscription updates are normalized from the live Stripe subscription object,
+  not from client-submitted values.
+- `invoice.payment_failed` marks the subscription `past_due`, which triggers the
+  3-day grace window. A later `invoice.payment_succeeded` restores `active`.
+- Deletions force `canceled`; access still runs through the period end.
+
+---
+
+## Testing
+
+```bash
+npm test
+```
+
+| Suite | Coverage |
+| --- | --- |
+| `tests/entitlement.test.ts` | Active/trialing/canceled, period-end expiry, dunning grace boundaries, invalid dates, messages |
+| `tests/gating.test.ts` | API 401/403 behavior, revoked session versions, page redirects, CSRF origin checks, error serialization |
+| `tests/webhook.test.ts` | Idempotency, duplicates, checkout fallback, subscription lifecycle, invoice dunning, failure/retry |
+| `tests/manual-payment.test.ts` | UPI period stacking/expiry rules and UTR/rejection validation |
+| `tests/manual-rules.test.ts` | Self-approval block, plan/duration integrity, amount sanity, plan metadata |
+
+Suggested manual acceptance checks:
+
+1. Sign in as `free@localhub.dev`; `/vip`, `/dashboard`, and `/reminders`
+   redirect to `/pricing?locked=…`.
+2. Confirm `/api/events?limit=100` contains no VIP slugs for the free user.
+3. Open a VIP detail page as free: title and teaser only, no description/venue.
+4. Sign in as `premium@localhub.dev`; VIP pages, RSVP, reminders, and offline
+   sync work.
+5. Run the dev upgrade as the free user; access becomes instant without
+   re-login.
+6. Send test webhook events with `stripe trigger` and confirm subscription state
+   changes in `/account/billing`.
+7. Submit a UPI payment as the free user, approve it at `/admin/payments`, and
+   confirm premium access appears without re-login.
+
+---
+
+## Security notes
+
+See [`SECURITY.md`](./SECURITY.md) for the full policy and threat model.
+
+Highlights:
+
+- Argon2id password hashing (`@node-rs/argon2`, OWASP-aligned parameters).
+- Auth.js JWT sessions with database-backed `sessionVersion` revocation.
+- Email verification required for mutations; no account enumeration on
+  login/forgot-password.
+- Postgres-backed, atomic, fail-closed rate limiting; IPs are hashed with
+  `RATE_LIMIT_SALT`.
+- Zod validation on every mutation.
+- Same-origin checks on cookie-authenticated custom APIs.
+- Nonce-based CSP, HSTS, `X-Frame-Options: DENY`, `nosniff`, and noindex headers
+  for private routes.
+- Audit log for auth, billing, account deletion, and admin actions.
+- GDPR export (`/api/account/export`) and account deletion with cascading data
+  removal.
+- No premium content is present in free HTML or JSON payloads.
+
+---
+
+## Project structure
+
+```
+app/
+  (auth)/               Sign-in, sign-up, reset, verify
+  account/              Profile and billing
+  admin/                Admin console, event CRUD, UPI review
+  api/                  Route handlers (events, billing, webhooks, sync…)
+  actions/              Server actions (auth, account, admin, payments)
+  events/               Browse, detail, RSVP
+  calendar/ dashboard/ pricing/ reminders/ vip/ offline/
+components/
+  ui/                   Button, card, dialog, tabs, etc.
+  *                     Feature components
+lib/
+  entitlement.ts        Pure entitlement rules (single source of truth)
+  entitlement.server.ts DB-backed resolver
+  guards.ts             Page/API guards, CSRF, error responses
+  billing/              Stripe client, checkout/portal, webhook processor
+  payments/             UPI plans, QR generation, manual approval rules
+  auth.ts               Auth.js configuration
+  db.ts env.ts validation.ts rate-limit.ts tokens.ts email.ts events.ts
+prisma/
+  schema.prisma seed.ts
+  migrations/           Initial migration + lock file
+tests/                  Vitest suites
+legacy/                 Preserved Pages-Router prototype (excluded from build)
+```
+
+---
+
+## Deployment
+
+Target: **Vercel + Neon**.
+
+1. Create a Neon Postgres database; set `DATABASE_URL` (pooled) and
+   `DIRECT_URL` (direct).
+2. Add all production environment variables in Vercel. Set
+   `ENABLE_DEV_BILLING=false`.
+3. Run `npx prisma migrate deploy` (or `prisma db push` for a new database) and
+   `npm run db:seed` once if you want demo data.
+4. Deploy. Configure the Stripe webhook endpoint and a scheduled cron for
+   `/api/cron/reminders` with `Authorization: Bearer $CRON_SECRET`.
+5. Verify:
+   - `/api/auth/session` works over HTTPS;
+   - Stripe Checkout → webhook → premium access;
+   - free users cannot reach `/vip` or VIP JSON;
+   - security headers and CSP are present.
+
+### Production checklist
+
+- [ ] Strong, unique `AUTH_SECRET` and `RATE_LIMIT_SALT`
+- [ ] `ENABLE_DEV_BILLING` unset or `false`
+- [ ] Stripe live keys and webhook secret configured
+- [ ] `CRON_SECRET` set and cron authorized
+- [ ] Demo users removed or passwords rotated
+- [ ] HTTPS enforced; HSTS active
+- [ ] Email provider verified (Resend domain)
+- [ ] Database backups enabled
+- [ ] Logs/alerts reviewed for auth and webhook failures
+
+---
+
+## License
+
+Private project. All rights reserved.
+"# Event-Hub" 
