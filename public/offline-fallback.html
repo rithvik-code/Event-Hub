@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Offline · Local-Event Hub</title>
+    <meta name="robots" content="noindex" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f8f6f1;
+        --fg: #1c2422;
+        --muted: #5f6b67;
+        --card: #ffffff;
+        --primary: #0f766e;
+        --border: #e4e0d7;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0d1417;
+          --fg: #f2efe9;
+          --muted: #a7b1ae;
+          --card: #131d21;
+          --primary: #3fb8a8;
+          --border: #263338;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        background: var(--bg);
+        color: var(--fg);
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        padding: 24px;
+      }
+      main {
+        max-width: 460px;
+        width: 100%;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 24px;
+        padding: 36px 28px;
+        text-align: center;
+        box-shadow: 0 24px 60px -24px rgb(15 23 42 / 0.25);
+      }
+      .mark {
+        width: 56px;
+        height: 56px;
+        margin: 0 auto 18px;
+        border-radius: 16px;
+        display: grid;
+        place-items: center;
+        background: var(--primary);
+        color: white;
+      }
+      h1 { font-size: 1.6rem; margin: 0 0 10px; letter-spacing: -0.03em; }
+      p { color: var(--muted); line-height: 1.6; margin: 0 0 22px; font-size: 0.95rem; }
+      a {
+        display: inline-block;
+        background: var(--primary);
+        color: white;
+        text-decoration: none;
+        font-weight: 600;
+        padding: 12px 22px;
+        border-radius: 12px;
+      }
+      .hint { margin: 18px 0 0; font-size: 0.75rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="mark" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle>
+          <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+        </svg>
+      </div>
+      <h1>You’re offline</h1>
+      <p>
+        Your connection dropped. If you synced your week from the Offline page, your schedule is
+        still available on this device. Otherwise, reconnect and pick up where you left off.
+      </p>
+      <a href="/">Try again</a>
+      <p class="hint">Browsing is always free. Premium members can sync their upcoming week.</p>
+    </main>
+  </body>
+</html>

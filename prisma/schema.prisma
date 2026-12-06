@@ -1,0 +1,314 @@
+// Local-Event Hub — Prisma schema
+// PostgreSQL (Neon) + Prisma ORM. All IDs are cuids (non-sequential).
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum RsvpStatus {
+  GOING
+  WAITLIST
+  CANCELED
+}
+
+enum ReminderChannel {
+  EMAIL
+  PUSH
+}
+
+enum SubscriptionStatus {
+  active
+  trialing
+  past_due
+  canceled
+  unpaid
+  incomplete
+  incomplete_expired
+  paused
+}
+
+enum ManualPaymentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ManualPaymentPlan {
+  MONTHLY
+  YEARLY
+}
+
+enum EmailTokenType {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
+model User {
+  id              String    @id @default(cuid())
+  email           String    @unique
+  passwordHash    String?
+  name            String?
+  role            Role      @default(USER)
+  emailVerifiedAt DateTime?
+  image           String?
+  emailReminders  Boolean   @default(true)
+  productUpdates  Boolean   @default(false)
+  sessionVersion  Int       @default(0)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  accounts     Account[]
+  sessions     Session[]
+  rsrvs        Rsvp[]
+  reminders    Reminder[]
+  savedEvents  SavedEvent[]
+  subscription Subscription?
+  manualPayments   ManualPayment[] @relation("ManualPayments")
+  reviewedPayments ManualPayment[] @relation("ManualPaymentsReviewed")
+  auditLogs    AuditLog[]
+  emailTokens  EmailToken[]
+
+  @@index([createdAt])
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model EmailToken {
+  id        String         @id @default(cuid())
+  userId    String
+  type      EmailTokenType
+  tokenHash String         @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime       @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@index([expiresAt])
+}
+
+model Venue {
+  id          String  @id @default(cuid())
+  name        String
+  addressLine String
+  city        String
+  region      String
+  postalCode  String
+  lat         Float?
+  lng         Float?
+  events      Event[]
+
+  @@index([city])
+}
+
+model Category {
+  id     String  @id @default(cuid())
+  name   String
+  slug   String  @unique
+  color  String  @default("#6366f1")
+  events Event[]
+}
+
+model Event {
+  id           String    @id @default(cuid())
+  slug         String    @unique
+  title        String
+  description  String    @db.Text
+  summary      String
+  startAt      DateTime
+  endAt        DateTime
+  timezone     String    @default("America/Los_Angeles")
+  venueId      String
+  categoryId   String
+  isVip        Boolean   @default(false)
+  isPublished  Boolean   @default(false)
+  capacity     Int?
+  heroImageUrl String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  venue     Venue      @relation(fields: [venueId], references: [id])
+  category  Category   @relation(fields: [categoryId], references: [id])
+  rsrvs     Rsvp[]
+  reminders Reminder[]
+  savedBy   SavedEvent[]
+
+  @@index([startAt])
+  @@index([isPublished, startAt])
+  @@index([isVip, startAt])
+  @@index([categoryId])
+  @@index([venueId])
+}
+
+model Rsvp {
+  id        String     @id @default(cuid())
+  userId    String
+  eventId   String
+  status    RsvpStatus @default(GOING)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, eventId])
+  @@index([eventId, status])
+  @@index([userId, createdAt])
+}
+
+model Reminder {
+  id        String          @id @default(cuid())
+  userId    String
+  eventId   String
+  remindAt  DateTime
+  channel   ReminderChannel @default(EMAIL)
+  sentAt    DateTime?
+  createdAt DateTime        @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, eventId, channel])
+  @@index([remindAt, sentAt])
+}
+
+model SavedEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  eventId   String
+  createdAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, eventId])
+  @@index([userId])
+}
+
+model Subscription {
+  id                   String             @id @default(cuid())
+  userId               String             @unique
+  stripeCustomerId     String?            @unique
+  stripeSubscriptionId String?            @unique
+  status               SubscriptionStatus @default(incomplete)
+  priceId              String?
+  currentPeriodEnd     DateTime
+  cancelAtPeriodEnd    Boolean            @default(false)
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@index([stripeCustomerId])
+}
+
+/// A manual UPI/GPay payment submitted by a member and reviewed by an admin.
+model ManualPayment {
+  id              String              @id @default(cuid())
+  userId          String
+  plan            ManualPaymentPlan
+  amountInr       Int
+  durationDays    Int
+  utr             String              @unique
+  payerNote       String?
+  status          ManualPaymentStatus  @default(PENDING)
+  reviewedById    String?
+  reviewedAt      DateTime?
+  rejectionReason String?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  user       User  @relation("ManualPayments", fields: [userId], references: [id], onDelete: Cascade)
+  reviewedBy User? @relation("ManualPaymentsReviewed", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorUserId String?
+  action      String
+  targetType  String
+  targetId    String?
+  ip          String?
+  userAgent   String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  actor User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([actorUserId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+/// Stripe webhook idempotency ledger. Insert first, mark processedAt after success.
+model WebhookEvent {
+  id          String    @id
+  type        String
+  processedAt DateTime?
+  attempts    Int       @default(0)
+  createdAt   DateTime  @default(now())
+
+  @@index([processedAt])
+}
+
+model RateLimit {
+  key       String   @id
+  count     Int      @default(0)
+  expiresAt DateTime
+  updatedAt DateTime @updatedAt
+
+  @@index([expiresAt])
+}
