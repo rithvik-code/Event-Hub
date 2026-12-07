@@ -27,8 +27,10 @@ function buildHref(filters: Filters, coords?: { lat: number; lng: number }, radi
   if (filters.when && filters.when !== 'all') params.set('when', filters.when);
 
   if (coords) {
-    params.set('lat', coords.lat.toFixed(5));
-    params.set('lng', coords.lng.toFixed(5));
+    // ~110 m precision is plenty for a radius search and keeps the URL from
+    // carrying an unnecessarily exact home location.
+    params.set('lat', coords.lat.toFixed(3));
+    params.set('lng', coords.lng.toFixed(3));
     params.set('radius', String(radius ?? filters.radius));
   }
 

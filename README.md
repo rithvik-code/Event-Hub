@@ -3,7 +3,8 @@
 A production-minded community events calendar with a **free browsing tier** and a
 **server-enforced Premium membership**. Browse local events for free; Premium
 unlocks VIP events, RSVPs, reminders, saved events, offline sync, and a personal
-schedule.
+schedule. Visitors can search by distance from their location, and admins can
+ingest public events from Ticketmaster, SeatGeek, Eventbrite, and ICS feeds.
 
 Built with Next.js 15 (App Router), TypeScript (strict), Tailwind CSS,
 shadcn/ui-style primitives, Prisma + PostgreSQL (Neon-compatible), Auth.js v5,
@@ -18,6 +19,7 @@ Stripe Billing, Zod, and Resend.
 - [How Premium works](#how-premium-works)
 - [Routes](#routes)
 - [Environment variables](#environment-variables)
+- [Nearby discovery and event ingestion](#nearby-discovery-and-event-ingestion)
 - [Stripe setup](#stripe-setup)
 - [Testing](#testing)
 - [Security notes](#security-notes)
@@ -182,12 +184,13 @@ paid time. The same entitlement helper therefore gates both payment methods.
 | `/account/billing` | Signed in |
 | `/admin`, `/admin/events/*` | Admin |
 | `/admin/payments` | Admin — approve/reject UPI payments |
+| `/admin/sources` | Admin — configure and sync external event feeds |
 
 ### APIs
 
 | Route | Notes |
 | --- | --- |
-| `GET /api/events` | Public list; VIP filtered unless premium |
+| `GET /api/events` | Public list; accepts `lat`/`lng`/`radius` for nearby results |
 | `GET /api/events/[slug]` | VIP detail returns `403` for free users |
 | `POST /api/events/[slug]/rsvp` | Verified user; Premium for VIP |
 | `GET /api/events/[slug]/ics` | Premium for VIP |
@@ -201,6 +204,7 @@ paid time. The same entitlement helper therefore gates both payment methods.
 | `GET /api/account/export` | GDPR data export |
 | `POST /api/webhooks/stripe` | Raw-body signature verification |
 | `GET /api/cron/reminders` | Requires `CRON_SECRET` in production |
+| `GET /api/cron/ingest` | Requires `CRON_SECRET` in production; syncs all enabled sources |
 | `/api/auth/[...nextauth]` | Auth.js handlers |
 
 ---
@@ -226,7 +230,11 @@ See [`.env.example`](./.env.example) for the full annotated list.
 | `RESEND_API_KEY` / `EMAIL_FROM` | Recommended | Transactional email |
 | `ENABLE_DEV_BILLING` | No | `true` only for local demos |
 | `RATE_LIMIT_SALT` | Yes | Salt for hashed rate-limit identities |
-| `CRON_SECRET` | Production | Bearer secret for reminder cron |
+| `CRON_SECRET` | Production | Bearer secret for reminder and ingestion crons |
+| `TICKETMASTER_API_KEY` | Optional | Enables the Ticketmaster connector |
+| `SEATGEEK_CLIENT_ID` | Optional | Enables the SeatGeek connector |
+| `EVENTBRITE_TOKEN` | Optional | Enables the Eventbrite connector |
+| `ICS_ALLOWED_HOSTS` | Optional | Comma-separated hosts allowed for ICS feeds (SSRF allowlist) |
 | `UPSTASH_REDIS_REST_URL` / `_TOKEN` | Optional | Reserved; DB limiter is default |
 
 Production fails fast if required secrets are missing (`lib/env.ts`).
@@ -261,6 +269,62 @@ or 365 days. There is no auto-renew, so a member simply pays again when it ends.
 
 Production validation accepts either a complete Stripe configuration or a UPI
 destination, so a UPI-only deployment is valid.
+
+---
+
+## Nearby discovery and event ingestion
+
+### “Near me”
+
+`/events` and the home page include a location control that asks the browser for
+a position (only after a click — geolocation is never requested on load). The
+coordinates are sent to the server for that one search, used to filter events,
+and **never stored**. Distance is computed with the haversine formula; a
+bounding-box pre-filter runs in PostgreSQL first so the exact-distance pass only
+touches a small candidate set. Radius options are 5/10/25/50 miles and the
+server clamps anything outside 1–100.
+
+### External sources
+
+Admins configure sources at `/admin/sources`. Four connectors are included:
+
+| Connector | Requires | Notes |
+| --- | --- | --- |
+| Ticketmaster | `TICKETMASTER_API_KEY` | Discovery API, paginated by date |
+| SeatGeek | `SEATGEEK_CLIENT_ID` | Public API, radius search |
+| Eventbrite | `EVENTBRITE_TOKEN` | Private token with event search scope |
+| ICS / iCalendar | `ICS_ALLOWED_HOSTS` | Any public calendar feed |
+
+A source is configured with either a search area (latitude, longitude, radius,
+optional keyword) or, for ICS, a feed URL plus a fallback city/region. Imported
+events are published automatically, deduplicated per source via
+`[sourceId, externalId]`, and attributed to the source on the public event page.
+Recurring ICS events (`RRULE`, `EXDATE`) are expanded over a 120-day horizon.
+
+Each sync writes an `IngestRun` row with counts and an error message. Run a sync
+from the admin page, or schedule the cron endpoint:
+
+```bash
+curl -H "Authorization: Bearer $CRON_SECRET" https://your-app.example/api/cron/ingest
+```
+
+In development the endpoint is open when `CRON_SECRET` is unset; in production it
+always requires the bearer secret.
+
+Safety properties:
+
+- ICS feeds must be HTTPS, on an explicitly allowlisted host, with no
+  credentials, non-default ports, redirects, or private/link-local addresses.
+  This blocks SSRF against cloud metadata and internal networks.
+- Third-party titles, descriptions, URLs, and images are treated as untrusted:
+  HTML is stripped, lengths are capped, links must be absolute `http(s)`, and
+  images must be HTTPS from a known CDN allowlist (also reflected in the CSP and
+  `next/image` remote patterns).
+- Imported events are always public, never VIP, and never overwrite an existing
+  source's event outside its own `[sourceId, externalId]` key.
+
+To add a source you need real API credentials or a public ICS feed. Without them
+the connector stays visible in the admin UI but reports that its key is missing.
 
 ---
 
@@ -314,6 +378,9 @@ npm test
 | `tests/webhook.test.ts` | Idempotency, duplicates, checkout fallback, subscription lifecycle, invoice dunning, failure/retry |
 | `tests/manual-payment.test.ts` | UPI period stacking/expiry rules and UTR/rejection validation |
 | `tests/manual-rules.test.ts` | Self-approval block, plan/duration integrity, amount sanity, plan metadata |
+| `tests/geo.test.ts` | Haversine distance, bounding box (dateline/poles), radius clamping, coordinate parsing |
+| `tests/ingest.test.ts` | Feed sanitization, category inference, SSRF allowlist, ICS parsing/expansion |
+| `tests/ingest-run.test.ts` | Sync validation, dedupe, upsert/venue creation, failed-run recording |
 
 Suggested manual acceptance checks:
 
@@ -329,6 +396,13 @@ Suggested manual acceptance checks:
    changes in `/account/billing`.
 7. Submit a UPI payment as the free user, approve it at `/admin/payments`, and
    confirm premium access appears without re-login.
+8. Click “Use my location” on `/events`, choose a radius, and confirm the result
+   count and distance badges update. Deny the permission once and confirm the
+   inline message explains how to recover.
+9. As an admin, add an ICS source whose host is in `ICS_ALLOWED_HOSTS`, sync it,
+   and confirm imported events appear on `/events` with “Listed via …”.
+   Temporarily use a host outside the allowlist and confirm the sync fails with a
+   clear error instead of fetching it.
 
 ---
 
@@ -351,6 +425,9 @@ Highlights:
 - Audit log for auth, billing, account deletion, and admin actions.
 - GDPR export (`/api/account/export`) and account deletion with cascading data
   removal.
+- Location coordinates are used only for the active search and are never stored.
+- External feeds are sanitized and fetched only from allowlisted HTTPS hosts
+  (SSRF protection).
 - No premium content is present in free HTML or JSON payloads.
 
 ---
@@ -375,6 +452,8 @@ lib/
   guards.ts             Page/API guards, CSRF, error responses
   billing/              Stripe client, checkout/portal, webhook processor
   payments/             UPI plans, QR generation, manual approval rules
+  ingest/               External connectors, ICS parser, SSRF/sanitization, sync runner
+  geo.ts                Distance and bounding-box helpers
   auth.ts               Auth.js configuration
   db.ts env.ts validation.ts rate-limit.ts tokens.ts email.ts events.ts
 prisma/
@@ -396,13 +475,15 @@ Target: **Vercel + Neon**.
    `ENABLE_DEV_BILLING=false`.
 3. Run `npx prisma migrate deploy` (or `prisma db push` for a new database) and
    `npm run db:seed` once if you want demo data.
-4. Deploy. Configure the Stripe webhook endpoint and a scheduled cron for
-   `/api/cron/reminders` with `Authorization: Bearer $CRON_SECRET`.
+4. Deploy. Configure the Stripe webhook endpoint and scheduled crons for
+   `/api/cron/reminders` and `/api/cron/ingest`, both with
+   `Authorization: Bearer $CRON_SECRET`.
 5. Verify:
    - `/api/auth/session` works over HTTPS;
    - Stripe Checkout → webhook → premium access;
    - free users cannot reach `/vip` or VIP JSON;
-   - security headers and CSP are present.
+   - security headers and CSP are present;
+   - “near me” returns distance-sorted events and geolocation is denied cleanly.
 
 ### Production checklist
 
@@ -410,6 +491,8 @@ Target: **Vercel + Neon**.
 - [ ] `ENABLE_DEV_BILLING` unset or `false`
 - [ ] Stripe live keys and webhook secret configured
 - [ ] `CRON_SECRET` set and cron authorized
+- [ ] Ingestion keys set only for the connectors you use; `ICS_ALLOWED_HOSTS`
+      contains only trusted feed hosts
 - [ ] Demo users removed or passwords rotated
 - [ ] HTTPS enforced; HSTS active
 - [ ] Email provider verified (Resend domain)

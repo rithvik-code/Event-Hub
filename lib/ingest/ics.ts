@@ -254,9 +254,9 @@ function buildEvent(
 function occurrencesFor(
   properties: IcsProperty[],
   startAt: Date,
-  durationMs: number,
   now: Date,
   horizon: Date,
+  timezone: string,
 ): Date[] {
   const rrule = firstProperty(properties, 'RRULE')?.value;
   if (!rrule) return [startAt];
@@ -269,7 +269,11 @@ function occurrencesFor(
 
     for (const property of allProperties(properties, 'EXDATE')) {
       for (const value of property.value.split(',')) {
-        const excluded = parseIcsDate(value, property.params, DEFAULT_TIMEZONE);
+        const excluded = parseIcsDate(
+          value,
+          property.params,
+          validTimeZone(property.params.TZID) ?? timezone,
+        );
         if (excluded) set.exdate(excluded);
       }
     }
@@ -356,7 +360,13 @@ export function parseIcsEvents(input: string, options: IcsParseOptions): Normali
     const baseId = uid || `ics-${startAt.toISOString()}-${cleanText(firstProperty(properties, 'SUMMARY')?.value, 60)}`;
     const recurring = Boolean(firstProperty(properties, 'RRULE'));
 
-    for (const occurrence of occurrencesFor(properties, startAt, safeDuration, options.now, horizon)) {
+    for (const occurrence of occurrencesFor(
+      properties,
+      startAt,
+      options.now,
+      horizon,
+      declaredTimezone,
+    )) {
       const endAt = new Date(occurrence.getTime() + safeDuration);
       if (endAt < cutoff || occurrence > horizon) continue;
 

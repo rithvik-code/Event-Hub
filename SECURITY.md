@@ -111,6 +111,32 @@ data cannot be reached by URL editing, API calls, or client-side manipulation.
   be a same-origin absolute path (`//host`, schemes, and `..` are rejected), so
   configuration cannot turn the QR slot into an external image source.
 
+### Location and external event feeds
+
+- **Geolocation is opt-in.** The browser permission is requested only after the
+  visitor clicks “Use my location”. Coordinates are rounded to roughly 110 m
+  before they enter the search URL, sent to the server for that search, used to
+  build a bounding box and compute haversine distances, and are never written to
+  the database, audit log, or application logs.
+- Query coordinates are validated (`lat` −90…90, `lng` −180…180, both or
+  neither) and the radius is clamped to 1–100 miles server-side, so a crafted URL
+  cannot trigger unbounded scans.
+- External ingestion is **admin-only**. Create/toggle/delete/sync actions require
+  an admin role, a same-origin request, rate limiting, and are audited. Source
+  configuration is validated with Zod on both creation and sync.
+- **SSRF protection for ICS feeds**: HTTPS only, no embedded credentials, default
+  port only, no redirects, private/link-local/loopback/metadata addresses and
+  single-label hostnames rejected, and the host must appear in
+  `ICS_ALLOWED_HOSTS`. Responses are capped at 2 MB (ICS) / 8 MB (JSON) with a
+  20-second timeout.
+- **Untrusted feed content** is sanitized: HTML and `script`/`style` blocks are
+  stripped, text lengths are capped, links must be absolute `http(s)`, and images
+  must be HTTPS from a known CDN allowlist that is also enforced in the CSP and
+  `next/image` configuration. Imported events are always public, never VIP.
+- Sync runs are recorded in `IngestRun` with counts and a truncated error message;
+  API keys are read from the environment and never included in URLs echoed to the
+  UI or logs.
+
 ### Input validation and CSRF
 
 - **Zod** schemas validate auth, account, admin, RSVP, reminder, saved-event,
@@ -181,8 +207,12 @@ actor, action, target, IP, user agent, and redacted metadata.
       but separation of duties is stronger.
 - [ ] Confirm `prisma migrate deploy` applied the manual-payment CHECK
       constraints before accepting live payments.
-- [ ] Set `CRON_SECRET` and require `Authorization: Bearer …` for the reminder
-      cron.
+- [ ] Set `CRON_SECRET` and require `Authorization: Bearer …` for the reminder and
+      ingestion crons.
+- [ ] Only allowlist feed hosts you trust in `ICS_ALLOWED_HOSTS`, and set only
+      the ingestion API keys for connectors you actually use.
+- [ ] Confirm imported images load through the configured CSP/`next/image`
+      allowlist; review `/admin/sources` sync errors after enabling a source.
 - [ ] Remove or rotate all seeded demo accounts and passwords.
 - [ ] Verify the Resend sending domain and SPF/DKIM/DMARC.
 - [ ] Enable PostgreSQL backups, connection limits, and least-privilege roles.
@@ -205,6 +235,10 @@ actor, action, target, IP, user agent, and redacted metadata.
 - Manual UPI payments are verified by a human against the bank/UPI statement. A
   fraudulent UTR is rejected, but approval is ultimately an admin decision. This
   path is one-time (30 or 365 days) rather than auto-renewing.
+- Ingestion depends on third-party APIs and feed availability. Failed syncs are
+  recorded and surfaced to admins but do not retry automatically beyond the next
+  scheduled run. Ingested events reflect the provider's data and are attributed
+  with a link back to the source.
 
 ### Dependency advisories
 

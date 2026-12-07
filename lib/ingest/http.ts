@@ -30,16 +30,22 @@ export async function fetchJson<T>(
   context: ConnectorContext,
   init: RequestInit = {},
 ): Promise<T> {
-  const response = await context.fetchImpl(url, {
-    ...init,
-    redirect: 'error',
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-    headers: {
-      Accept: 'application/json',
-      'User-Agent': 'LocalEventHub/1.0 (event discovery)',
-      ...init.headers,
-    },
-  });
+  let response: Response;
+  try {
+    response = await context.fetchImpl(url, {
+      ...init,
+      redirect: 'error',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'LocalEventHub/1.0 (event discovery)',
+        ...init.headers,
+      },
+    });
+  } catch {
+    // Network errors can embed the request URL (and therefore an API key).
+    throw new Error(`Request to ${hostOf(url)} failed.`);
+  }
 
   if (!response.ok) {
     // Never include the full URL: it may contain an API key.
@@ -58,14 +64,19 @@ export async function fetchCalendarText(
   url: string,
   context: ConnectorContext,
 ): Promise<string> {
-  const response = await context.fetchImpl(url, {
-    redirect: 'error',
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-    headers: {
-      Accept: 'text/calendar, text/plain;q=0.9',
-      'User-Agent': 'LocalEventHub/1.0 (calendar sync)',
-    },
-  });
+  let response: Response;
+  try {
+    response = await context.fetchImpl(url, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      headers: {
+        Accept: 'text/calendar, text/plain;q=0.9',
+        'User-Agent': 'LocalEventHub/1.0 (calendar sync)',
+      },
+    });
+  } catch {
+    throw new Error(`Calendar feed request to ${hostOf(url)} failed.`);
+  }
 
   if (!response.ok) {
     throw new Error(`Calendar feed returned HTTP ${response.status}.`);
