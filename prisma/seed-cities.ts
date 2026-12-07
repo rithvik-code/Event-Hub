@@ -657,6 +657,13 @@ async function main() {
     categoryIds.set(category.slug, record.id);
   }
 
+  // Set SEED_CATEGORIES_ONLY=1 to provision the category list for a real
+  // (non-demo) database without inserting any sample venues or events.
+  if (process.env.SEED_CATEGORIES_ONLY === '1') {
+    console.log(`Categories ready: ${categories.length} upserted. Skipping demo venues and events.`);
+    return;
+  }
+
   const venueIds = new Map<string, string>();
   for (const venue of venues) {
     const existing = await prisma.venue.findFirst({ where: { name: venue.name } });
