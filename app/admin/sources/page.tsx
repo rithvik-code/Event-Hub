@@ -50,6 +50,7 @@ const KIND_LABELS: Record<SourceKind, string> = {
   SEATGEEK: 'SeatGeek',
   EVENTBRITE: 'Eventbrite',
   ICS: 'ICS feed',
+  DEVFOLIO: 'Devfolio',
 };
 
 export default async function AdminSourcesPage({ searchParams }: { searchParams: SearchParams }) {
@@ -156,8 +157,8 @@ export default async function AdminSourcesPage({ searchParams }: { searchParams:
         <Stat
           label="Connectors ready"
           value={
-            (['TICKETMASTER', 'SEATGEEK', 'EVENTBRITE', 'ICS'] as SourceKind[]).filter((kind) =>
-              isConnectorConfigured(kind, connectorEnv),
+            (['TICKETMASTER', 'SEATGEEK', 'EVENTBRITE', 'ICS', 'DEVFOLIO'] as SourceKind[]).filter(
+              (kind) => isConnectorConfigured(kind, connectorEnv),
             ).length
           }
           hint="server keys / allowlist"
@@ -176,6 +177,7 @@ export default async function AdminSourcesPage({ searchParams }: { searchParams:
             <p className="mt-1 text-sm leading-6 text-muted-foreground">
               API connectors need their server key. ICS feeds need their host in{' '}
               <code className="rounded bg-secondary px-1 py-0.5 text-xs">ICS_ALLOWED_HOSTS</code>.
+              Devfolio needs nothing.
             </p>
           </div>
         </div>
@@ -195,19 +197,21 @@ export default async function AdminSourcesPage({ searchParams }: { searchParams:
             </p>
           </div>
           <div className="hidden flex-wrap gap-1.5 sm:flex">
-            {(['TICKETMASTER', 'SEATGEEK', 'EVENTBRITE', 'ICS'] as SourceKind[]).map((kind) => (
-              <Badge
-                key={kind}
-                variant={isConnectorConfigured(kind, connectorEnv) ? 'success' : 'secondary'}
-                title={
-                  isConnectorConfigured(kind, connectorEnv)
-                    ? `${KIND_LABELS[kind]} is configured`
-                    : `${KIND_LABELS[kind]} needs ${connectorRequirement(kind)}`
-                }
-              >
-                {KIND_LABELS[kind]}
-              </Badge>
-            ))}
+            {(['TICKETMASTER', 'SEATGEEK', 'EVENTBRITE', 'ICS', 'DEVFOLIO'] as SourceKind[]).map(
+              (kind) => (
+                <Badge
+                  key={kind}
+                  variant={isConnectorConfigured(kind, connectorEnv) ? 'success' : 'secondary'}
+                  title={
+                    isConnectorConfigured(kind, connectorEnv)
+                      ? `${KIND_LABELS[kind]} is configured`
+                      : `${KIND_LABELS[kind]} needs ${connectorRequirement(kind)}`
+                  }
+                >
+                  {KIND_LABELS[kind]}
+                </Badge>
+              ),
+            )}
           </div>
         </div>
 
@@ -218,8 +222,8 @@ export default async function AdminSourcesPage({ searchParams }: { searchParams:
             </span>
             <p className="mt-3 font-medium">No sources yet</p>
             <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-muted-foreground">
-              Add a Ticketmaster, SeatGeek, Eventbrite, or ICS source above. You can add several
-              sources for different cities or neighborhoods.
+              Add a Ticketmaster, SeatGeek, Eventbrite, Devfolio, or ICS source above. You can add
+              several sources for different cities or neighborhoods.
             </p>
           </div>
         ) : (

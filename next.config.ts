@@ -15,6 +15,7 @@ const nextConfig: NextConfig = {
       { protocol: 'https', hostname: 'cdn.evbuc.com' },
       { protocol: 'https', hostname: 'seatgeek.com' },
       { protocol: 'https', hostname: 'media.seatgeek.com' },
+      { protocol: 'https', hostname: 'assets.devfolio.co' },
     ],
   },
   experimental: {

@@ -14,6 +14,7 @@ const IMAGE_HOSTS = [
   'cdn.evbuc.com',
   'seatgeek.com',
   'media.seatgeek.com',
+  'assets.devfolio.co',
 ];
 
 const ENTITIES: Record<string, string> = {

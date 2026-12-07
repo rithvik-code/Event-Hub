@@ -1,6 +1,7 @@
 import { RRule, RRuleSet } from 'rrule';
 import { fromZonedTime } from 'date-fns-tz';
 import { inferCategory, normalizeCategorySlug } from '@/lib/ingest/categories';
+import { isUrlLocation, parseLocation, sameCity } from '@/lib/ingest/location';
 import { cleanText, safeHttpUrl, safeImageUrl, summarize } from '@/lib/ingest/sanitize';
 import type { IngestCategorySlug, NormalizedEvent } from '@/lib/ingest/types';
 
@@ -27,6 +28,12 @@ export type IcsParseOptions = {
   lat?: number | null;
   lng?: number | null;
   category?: IngestCategorySlug;
+  /**
+   * Drop events whose LOCATION names another city or country. City-wide
+   * aggregate feeds mix in events organizers run elsewhere, and labelling
+   * those with the feed's city would be wrong.
+   */
+  strictCity?: boolean;
 };
 
 const DEFAULT_TIMEZONE = 'America/Los_Angeles';
@@ -183,7 +190,8 @@ function allProperties(properties: IcsProperty[], name: string): IcsProperty[] {
 }
 
 function venueFromLocation(location: string, options: IcsParseOptions) {
-  const addressLine = cleanText(location, 200);
+  // Some feeds paste a registration link into LOCATION. That is not an address.
+  const addressLine = cleanText(isUrlLocation(location) ? '' : location, 200);
   const name = cleanText(addressLine.split(',')[0] || addressLine, 120) || 'Venue to be announced';
   return {
     name,
@@ -203,7 +211,7 @@ function buildEvent(
   timezone: string,
   options: IcsParseOptions,
   externalId: string,
-): NormalizedEvent {
+): NormalizedEvent | null {
   const summary = unescapeIcsText(firstProperty(properties, 'SUMMARY')?.value ?? '');
   const descriptionRaw = unescapeIcsText(firstProperty(properties, 'DESCRIPTION')?.value ?? '');
   const location = unescapeIcsText(firstProperty(properties, 'LOCATION')?.value ?? '');
@@ -226,6 +234,24 @@ function buildEvent(
     summarize(summary || descriptionRaw, 180) || `${title} in ${options.city}`;
 
   const venue = venueFromLocation(location, options);
+  const parsedLocation = location ? parseLocation(location) : null;
+  if (options.strictCity) {
+    // Clearly somewhere else: a local feed re-broadcasting a meetup abroad.
+    if (parsedLocation?.country === 'OTHER') return null;
+    if (parsedLocation?.city && !sameCity(parsedLocation.city, options.city)) return null;
+
+    // Venues are often hidden, but organizers still name the city in the title
+    // ("... Singapore Edition", "... Kochi"). Do not file those under the feed city.
+    if (!parsedLocation) {
+      const titleLocation = parseLocation(summary);
+      if (titleLocation?.country === 'OTHER') return null;
+      if (titleLocation?.city && !sameCity(titleLocation.city, options.city)) return null;
+    }
+  }
+  if (parsedLocation?.city) {
+    venue.city = parsedLocation.city;
+    if (parsedLocation.region) venue.region = parsedLocation.region;
+  }
   if (geoLat !== null && geoLng !== null) {
     venue.lat = geoLat;
     venue.lng = geoLng;
@@ -374,9 +400,15 @@ export function parseIcsEvents(input: string, options: IcsParseOptions): Normali
       if (seen.has(externalId)) continue;
       seen.add(externalId);
 
-      normalized.push(
-        buildEvent(properties, occurrence, endAt, declaredTimezone, options, externalId),
+      const built = buildEvent(
+        properties,
+        occurrence,
+        endAt,
+        declaredTimezone,
+        options,
+        externalId,
       );
+      if (built) normalized.push(built);
     }
   }
 

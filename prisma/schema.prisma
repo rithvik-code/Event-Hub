@@ -156,6 +156,7 @@ enum EventSourceKind {
   SEATGEEK
   EVENTBRITE
   ICS
+  DEVFOLIO
 }
 
 model EventSource {

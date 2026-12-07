@@ -5,3 +5,6 @@
 
 # Neon CLI local context
 .neon
+
+# One-off local maintenance scripts
+.tmp-*

@@ -1,4 +1,4 @@
-export type SourceKind = 'TICKETMASTER' | 'SEATGEEK' | 'EVENTBRITE' | 'ICS';
+export type SourceKind = 'TICKETMASTER' | 'SEATGEEK' | 'EVENTBRITE' | 'ICS' | 'DEVFOLIO';
 
 export type IngestCategorySlug =
   | 'music'

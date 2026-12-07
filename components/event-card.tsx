@@ -93,7 +93,9 @@ export function EventCard({
             {event.title}
           </Link>
         </h3>
-        <p className="mt-1.5 line-clamp-2 text-sm leading-6 text-muted-foreground">{event.summary}</p>
+        {event.summary && event.summary !== event.title ? (
+          <p className="mt-1.5 line-clamp-2 text-sm leading-6 text-muted-foreground">{event.summary}</p>
+        ) : null}
         {event.sourceName ? (
           <p className="mt-1.5 text-[11px] text-muted-foreground/80">Listed via {event.sourceName}</p>
         ) : null}

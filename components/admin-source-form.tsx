@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
-type SourceKind = 'TICKETMASTER' | 'SEATGEEK' | 'EVENTBRITE' | 'ICS';
+type SourceKind = 'TICKETMASTER' | 'SEATGEEK' | 'EVENTBRITE' | 'ICS' | 'DEVFOLIO';
 
 const KIND_OPTIONS: Array<{ value: SourceKind; label: string; hint: string }> = [
   {
@@ -30,6 +30,11 @@ const KIND_OPTIONS: Array<{ value: SourceKind; label: string; hint: string }> = 
     label: 'ICS / iCalendar feed',
     hint: 'Requires the feed host in ICS_ALLOWED_HOSTS.',
   },
+  {
+    value: 'DEVFOLIO',
+    label: 'Devfolio hackathons',
+    hint: 'Public Devfolio directory. No key needed.',
+  },
 ];
 
 const selectClass =
@@ -38,6 +43,7 @@ const selectClass =
 export function AdminSourceForm() {
   const [kind, setKind] = useState<SourceKind>('TICKETMASTER');
   const isIcs = kind === 'ICS';
+  const isDevfolio = kind === 'DEVFOLIO';
   const hint = KIND_OPTIONS.find((option) => option.value === kind)?.hint;
 
   return (
@@ -134,6 +140,12 @@ export function AdminSourceForm() {
             data.
           </p>
         </>
+      ) : isDevfolio ? (
+        <p className="rounded-lg border bg-secondary/50 p-3 text-xs leading-5 text-muted-foreground">
+          Imports upcoming in-person hackathons in India from Devfolio&apos;s public directory, with
+          cover images, taglines, and the organizer&apos;s registration link. Online-only hackathons
+          are skipped because browsing here is city-first. Sync runs daily.
+        </p>
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-3">

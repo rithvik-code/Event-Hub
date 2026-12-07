@@ -22,6 +22,7 @@ export const icsConnector: EventConnector = {
       lat: config.lat ?? null,
       lng: config.lng ?? null,
       category: config.category,
+      strictCity: config.strictCity,
     });
   },
 };

@@ -1,3 +1,4 @@
+import { devfolioConnector } from '@/lib/ingest/connectors/devfolio';
 import { eventbriteConnector } from '@/lib/ingest/connectors/eventbrite';
 import { icsConnector } from '@/lib/ingest/connectors/ics';
 import { seatgeekConnector } from '@/lib/ingest/connectors/seatgeek';
@@ -9,6 +10,7 @@ export const CONNECTORS: Record<SourceKind, EventConnector> = {
   SEATGEEK: seatgeekConnector,
   EVENTBRITE: eventbriteConnector,
   ICS: icsConnector,
+  DEVFOLIO: devfolioConnector,
 };
 
 export function connectorFor(kind: SourceKind): EventConnector {
@@ -25,6 +27,8 @@ export function connectorRequirement(kind: SourceKind): string | null {
       return 'EVENTBRITE_TOKEN';
     case 'ICS':
       return 'ICS_ALLOWED_HOSTS';
+    case 'DEVFOLIO':
+      return null;
     default:
       return null;
   }
@@ -40,6 +44,8 @@ export function isConnectorConfigured(kind: SourceKind, env: ConnectorEnv): bool
       return Boolean(env.EVENTBRITE_TOKEN);
     case 'ICS':
       return Boolean(env.ICS_ALLOWED_HOSTS);
+    case 'DEVFOLIO':
+      return true;
     default:
       return false;
   }

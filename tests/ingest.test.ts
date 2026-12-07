@@ -205,4 +205,80 @@ END:VEVENT`);
 
     expect(events).toHaveLength(0);
   });
+
+  it('strict city mode skips events an aggregate feed carries from elsewhere', () => {
+    const feed = ics(`BEGIN:VEVENT
+UID:local
+SUMMARY:Founders meetup
+LOCATION:BHIVE Platinum\\, Indiranagar\\, Bengaluru\\, Karnataka 560008\\, India
+DTSTART:20260110T120000Z
+DTEND:20260110T140000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:abroad
+SUMMARY:Founders meetup - Buenos Aires
+LOCATION:Avenida del Libertador 1000\\, Buenos Aires\\, Argentina
+DTSTART:20260111T120000Z
+DTEND:20260111T140000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:other-city
+SUMMARY:Founders meetup - Pune
+LOCATION:Baner Road\\, Pune 411045\\, India
+DTSTART:20260112T120000Z
+DTEND:20260112T140000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:venue-only
+SUMMARY:Hack night
+LOCATION:The Studio
+DTSTART:20260113T120000Z
+DTEND:20260113T140000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:link-location
+SUMMARY:Webinar on agents
+LOCATION:https://example.org/webinar
+DTSTART:20260114T120000Z
+DTEND:20260114T140000Z
+END:VEVENT`);
+
+    const events = parseIcsEvents(feed, {
+      now: NOW,
+      city: 'Bengaluru',
+      region: 'Karnataka',
+      timezone: 'Asia/Kolkata',
+      horizonDays: 120,
+      strictCity: true,
+    });
+
+    expect(events.map((event) => event.externalId)).toEqual([
+      'local',
+      'venue-only',
+      'link-location',
+    ]);
+    expect(events[0]!.venue.city).toBe('Bengaluru');
+    expect(events[1]!.venue.city).toBe('Bengaluru');
+    expect(events[2]!.venue.name).toBe('Venue to be announced');
+  });
+
+  it('without strict city mode a feed keeps every dated event', () => {
+    const feed = ics(`BEGIN:VEVENT
+UID:abroad
+SUMMARY:Founders meetup - Buenos Aires
+LOCATION:Buenos Aires\\, Argentina
+DTSTART:20260111T120000Z
+DTEND:20260111T140000Z
+END:VEVENT`);
+
+    const events = parseIcsEvents(feed, {
+      now: NOW,
+      city: 'Bengaluru',
+      region: 'Karnataka',
+      horizonDays: 120,
+    });
+
+    expect(events).toHaveLength(1);
+    expect(events[0]!.venue.city).toBe('Bengaluru');
+  });
 });

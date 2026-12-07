@@ -29,7 +29,7 @@ function cspFor(nonce: string) {
     `default-src 'self'`,
     `script-src ${scriptSrc}`,
     `style-src 'self' 'unsafe-inline'`,
-    `img-src 'self' data: blob: https://images.unsplash.com https://images.pexels.com https://s1.ticketm.net https://media.ticketmaster.com https://img.evbuc.com https://cdn.evbuc.com https://seatgeek.com https://media.seatgeek.com`,
+    `img-src 'self' data: blob: https://images.unsplash.com https://images.pexels.com https://s1.ticketm.net https://media.ticketmaster.com https://img.evbuc.com https://cdn.evbuc.com https://seatgeek.com https://media.seatgeek.com https://assets.devfolio.co`,
     `font-src 'self' data:`,
     `connect-src ${connectSrc}`,
     `frame-src https://js.stripe.com https://hooks.stripe.com`,

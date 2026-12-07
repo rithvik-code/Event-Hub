@@ -83,14 +83,16 @@ export async function createEventSourceAction(formData: FormData) {
           category: data.category,
           timezone: data.timezone,
         }
-      : {
-          lat: data.lat as number,
-          lng: data.lng as number,
-          radiusMiles: data.radius,
-          ...(data.keyword ? { keyword: data.keyword } : {}),
-          ...(data.city ? { city: data.city } : {}),
-          ...(data.region ? { region: data.region } : {}),
-        };
+      : data.kind === 'DEVFOLIO'
+        ? { pages: 6, includeOnline: false }
+        : {
+            lat: data.lat as number,
+            lng: data.lng as number,
+            radiusMiles: data.radius,
+            ...(data.keyword ? { keyword: data.keyword } : {}),
+            ...(data.city ? { city: data.city } : {}),
+            ...(data.region ? { region: data.region } : {}),
+          };
 
   const source = await prisma.eventSource.create({
     data: {

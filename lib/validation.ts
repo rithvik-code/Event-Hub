@@ -128,7 +128,7 @@ export const eventQuerySchema = z
     }
   });
 
-export const EVENT_SOURCE_KINDS = ['TICKETMASTER', 'SEATGEEK', 'EVENTBRITE', 'ICS'] as const;
+export const EVENT_SOURCE_KINDS = ['TICKETMASTER', 'SEATGEEK', 'EVENTBRITE', 'ICS', 'DEVFOLIO'] as const;
 
 export const INGEST_CATEGORIES = [
   'music',

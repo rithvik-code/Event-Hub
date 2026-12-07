@@ -9,6 +9,7 @@ import {
   CalendarPlus,
   Clock3,
   Download,
+  ExternalLink,
   Lock,
   MapPin,
   Navigation,
@@ -28,6 +29,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { getEventDetail, getRelatedEvents } from '@/lib/events';
 import { getViewer } from '@/lib/guards';
 import { isDevBillingEnabled } from '@/lib/env';
+import { formatInr, getUpiPlan, isUpiConfigured } from '@/lib/payments/upi';
 import {
   formatEventDateLong,
   formatEventDateTime,
@@ -72,6 +74,9 @@ export default async function EventDetailPage({ params }: { params: Params }) {
 
   const devBilling = isDevBillingEnabled();
   const nextPath = `/events/${slug}`;
+  const monthlyPriceLabel = isUpiConfigured()
+    ? `${formatInr(getUpiPlan('monthly').amountInr)}/month`
+    : null;
 
   if (detail.locked) {
     return (
@@ -153,6 +158,10 @@ export default async function EventDetailPage({ params }: { params: Params }) {
   const event = detail.event;
   const viewer = detail.viewer;
   const full = event.capacity !== null && event.goingCount >= event.capacity;
+  // Feeds without a description fall back to the title; don't print it twice.
+  const hasSummary = Boolean(event.summary?.trim()) && event.summary.trim() !== event.title.trim();
+  const hasDescription =
+    Boolean(event.description?.trim()) && event.description.trim() !== event.title.trim();
   const related = await getRelatedEvents(isPremium, {
     categoryId: event.categoryId,
     excludeId: event.id,
@@ -269,9 +278,11 @@ export default async function EventDetailPage({ params }: { params: Params }) {
             <h1 className="mt-2 max-w-3xl text-balance text-2xl leading-tight sm:text-4xl">
               {event.title}
             </h1>
-            <p className="mt-2 max-w-2xl text-pretty text-sm leading-6 text-white/85 sm:text-base">
-              {event.summary}
-            </p>
+            {hasSummary ? (
+              <p className="mt-2 max-w-2xl text-pretty text-sm leading-6 text-white/85 sm:text-base">
+                {event.summary}
+              </p>
+            ) : null}
           </div>
         </div>
       </div>
@@ -282,7 +293,28 @@ export default async function EventDetailPage({ params }: { params: Params }) {
             <h2 id="about-heading" className="text-xl">
               About this event
             </h2>
-            <div className="prose-event mt-3">{event.description}</div>
+            {hasDescription ? (
+              <div className="prose-event mt-3">{event.description}</div>
+            ) : (
+              <div className="mt-3 rounded-xl border bg-secondary/40 p-4 text-sm leading-6 text-muted-foreground">
+                <p>
+                  This listing came from a public calendar, and the organizer did not include a full
+                  description. The date, venue, and category on this page are taken from the listing
+                  itself.
+                </p>
+                {event.sourceUrl ? (
+                  <a
+                    href={event.sourceUrl}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="mt-3 inline-flex items-center gap-1.5 font-medium text-primary hover:underline"
+                  >
+                    <ExternalLink className="size-3.5" /> Open the original listing for the agenda and
+                    registration
+                  </a>
+                ) : null}
+              </div>
+            )}
             {event.sourceName ? (
               <p className="mt-3 text-xs text-muted-foreground">
                 Listing source:{' '}
@@ -433,6 +465,16 @@ export default async function EventDetailPage({ params }: { params: Params }) {
                 size="lg"
                 className="w-full"
               />
+              {event.sourceUrl ? (
+                <a
+                  href={event.sourceUrl}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className={cn(buttonVariants({ variant: 'outline' }), 'w-full gap-2')}
+                >
+                  <ExternalLink className="size-4" /> Open original listing
+                </a>
+              ) : null}
               {isPremium ? (
                 <>
                   <Link
@@ -465,8 +507,8 @@ export default async function EventDetailPage({ params }: { params: Params }) {
                   <Star className="size-3.5 fill-current" /> Premium members get more
                 </span>
                 <p className="mt-1">
-                  RSVP, waitlists, reminders, calendar invites, and all VIP events. $7/month after a
-                  7-day free trial.
+                  RSVP, waitlists, reminders, calendar invites, and all VIP events.
+                  {monthlyPriceLabel ? ` ${monthlyPriceLabel}, cancel anytime.` : ''}
                 </p>
                 <Link href="/pricing" className="mt-1.5 inline-block font-medium text-primary underline underline-offset-2">
                   See what’s included

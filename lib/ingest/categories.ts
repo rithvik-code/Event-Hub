@@ -13,12 +13,27 @@ export const INGEST_CATEGORY_META: Record<
 };
 
 const CATEGORY_KEYWORDS: Array<[IngestCategorySlug, RegExp]> = [
-  ['music', /\b(music|concert|live band|dj|jazz|singer|songwriter|orchestra|choir|rap|hip[- ]hop|acoustic)\b/i],
-  ['tech', /\b(tech|technology|startup|founder|developer|software|hackathon|coding|programming|ai|robot|engineering|web3|crypto)\b/i],
-  ['wellness', /\b(wellness|yoga|meditation|breathwork|fitness|run club|running|health|therapy|mindfulness|sound bath|pilates)\b/i],
-  ['food', /\b(food|dinner|brunch|breakfast|market|chef|tasting|wine|beer|coffee|baking|sourdough|potluck|cooking|restaurant)\b/i],
-  ['arts', /\b(art|arts|theater|theatre|film|cinema|poetry|comedy|dance|museum|gallery|photography|ceramics|craft|painting|mural|performance)\b/i],
-  ['community', /\b(community|neighborhood|volunteer|charity|meetup|networking|family|kids|repair|cleanup|garden|civic)\b/i],
+  ['music', /\b(music|concert|live band|dj|jazz|singer|songwriter|orchestra|choir|rap|hip[- ]hop|acoustic|open mic)\b/i],
+  [
+    'tech',
+    /\b(tech|technology|startup|founder|developer|software|hackathon|coding|programming|ai|llm|agents?|robot|engineering|web3|crypto|solana|blockchain|saas|api|data|cloud|devops|product|venture|investor|pitch|demo)\b/i,
+  ],
+  [
+    'arts',
+    /\b(art|arts|theater|theatre|film|cinema|poetry|comedy|dance|museum|gallery|photography|ceramics|craft|painting|mural|performance)\b/i,
+  ],
+  [
+    'wellness',
+    /\b(wellness|yoga|meditation|breathwork|fitness|run club|running|health|therapy|mindfulness|sound bath|pilates|muay thai|pickleball|marathon|trek|hike|walk)\b/i,
+  ],
+  [
+    'food',
+    /\b(food|dinner|brunch|breakfast|chef|tasting|wine|beer|coffee|cocktail|drinks|baking|sourdough|potluck|cooking|restaurant|market)\b/i,
+  ],
+  [
+    'community',
+    /\b(community|neighborhood|volunteer|charity|meetup|networking|family|kids|repair|cleanup|garden|civic|social|mixer|party)\b/i,
+  ],
 ];
 
 export function normalizeCategorySlug(value: string | null | undefined): IngestCategorySlug | null {

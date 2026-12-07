@@ -4,7 +4,8 @@ A production-minded community events calendar with a **free browsing tier** and 
 **server-enforced Premium membership**. Browse local events for free; Premium
 unlocks VIP events, RSVPs, reminders, saved events, offline sync, and a personal
 schedule. Visitors can search by distance from their location, and admins can
-ingest public events from Ticketmaster, SeatGeek, Eventbrite, and ICS feeds.
+ingest public events from Ticketmaster, SeatGeek, Eventbrite, ICS feeds, and
+Devfolio.
 
 Built with Next.js 15 (App Router), TypeScript (strict), Tailwind CSS,
 shadcn/ui-style primitives, Prisma + PostgreSQL (Neon-compatible), Auth.js v5,
@@ -366,7 +367,7 @@ multi-source design.
 
 ### External sources
 
-Admins configure sources at `/admin/sources`. Four connectors are included:
+Admins configure sources at `/admin/sources`. Five connectors are included:
 
 | Connector | Requires | Notes |
 | --- | --- | --- |
@@ -374,12 +375,20 @@ Admins configure sources at `/admin/sources`. Four connectors are included:
 | SeatGeek | `SEATGEEK_CLIENT_ID` | Public API, radius search |
 | Eventbrite | `EVENTBRITE_TOKEN` | Private token with event search scope |
 | ICS / iCalendar | `ICS_ALLOWED_HOSTS` | Any public calendar feed |
+| Devfolio | Nothing | Public hackathon directory; cover images and descriptions |
 
 A source is configured with either a search area (latitude, longitude, radius,
-optional keyword) or, for ICS, a feed URL plus a fallback city/region. Imported
-events are published automatically, deduplicated per source via
-`[sourceId, externalId]`, and attributed to the source on the public event page.
-Recurring ICS events (`RRULE`, `EXDATE`) are expanded over a 120-day horizon.
+optional keyword), a feed URL plus a fallback city/region for ICS, or nothing
+for Devfolio. Imported events are published automatically, deduplicated per
+source via `[sourceId, externalId]`, and attributed to the source on the public
+event page. Recurring ICS events (`RRULE`, `EXDATE`) are expanded over a
+120-day horizon.
+
+ICS sources can set `strictCity` to drop events an aggregate feed carries from
+another city or country, and city-wide feeds derive the venue city from
+`LOCATION` when it names a known Indian city. Devfolio imports only in-person
+hackathons by default, because browsing is city-first; the source config accepts
+`pages` (how many 20-item result pages to scan) and `includeOnline`.
 
 Each sync writes an `IngestRun` row with counts and an error message. Run a sync
 from the admin page, or schedule the cron endpoint:
