@@ -38,6 +38,22 @@ const schema = z.object({
   EMAIL_FROM: z.string().min(3).default('Local-Event Hub <hello@localhub.dev>'),
   UPSTASH_REDIS_REST_URL: optional,
   UPSTASH_REDIS_REST_TOKEN: optional,
+  // External event discovery. Each connector stays disabled until its key is set.
+  TICKETMASTER_API_KEY: optional,
+  SEATGEEK_CLIENT_ID: optional,
+  EVENTBRITE_TOKEN: optional,
+  // Comma-separated hostnames allowed for admin-supplied ICS feeds. This is an
+  // SSRF boundary, not a convenience setting: empty means no ICS feeds sync.
+  ICS_ALLOWED_HOSTS: optional.refine(
+    (value) =>
+      value === undefined ||
+      value
+        .split(',')
+        .map((entry) => entry.trim())
+        .filter(Boolean)
+        .every((entry) => /^(\*\.)?[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i.test(entry)),
+    'ICS_ALLOWED_HOSTS must be a comma-separated list of hostnames',
+  ),
   UPI_ID: optional.refine(
     (value) => value === undefined || /^[A-Za-z0-9._-]{2,256}@[A-Za-z]{2,64}$/.test(value),
     'UPI_ID must look like name@bank (letters, numbers, dot, dash, underscore)',

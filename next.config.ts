@@ -9,6 +9,12 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       { protocol: 'https', hostname: 'images.unsplash.com' },
       { protocol: 'https', hostname: 'images.pexels.com' },
+      { protocol: 'https', hostname: 's1.ticketm.net' },
+      { protocol: 'https', hostname: 'media.ticketmaster.com' },
+      { protocol: 'https', hostname: 'img.evbuc.com' },
+      { protocol: 'https', hostname: 'cdn.evbuc.com' },
+      { protocol: 'https', hostname: 'seatgeek.com' },
+      { protocol: 'https', hostname: 'media.seatgeek.com' },
     ],
   },
   experimental: {

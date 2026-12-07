@@ -50,6 +50,7 @@ export function stripHtml(input: string | null | undefined): string {
   if (!input) return '';
   return decodeEntities(
     input
+      .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
       .replace(/<br\s*\/?>/gi, '\n')
       .replace(/<\/(p|div|li|h[1-6]|tr)>/gi, '\n')
       .replace(/<[^>]*>/g, ' '),

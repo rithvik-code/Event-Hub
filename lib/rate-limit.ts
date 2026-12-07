@@ -112,4 +112,6 @@ export const RATE_LIMITS = {
   searchIp: { limit: 60, windowSeconds: 60 },
   webhookIp: { limit: 120, windowSeconds: 60 },
   adminMutation: { limit: 30, windowSeconds: 60 },
+  sourceSyncUser: { limit: 6, windowSeconds: 10 * 60 },
+  sourceSyncIp: { limit: 12, windowSeconds: 10 * 60 },
 } as const;

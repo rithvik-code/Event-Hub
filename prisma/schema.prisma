@@ -69,16 +69,16 @@ model User {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  accounts     Account[]
-  sessions     Session[]
-  rsrvs        Rsvp[]
-  reminders    Reminder[]
-  savedEvents  SavedEvent[]
-  subscription Subscription?
+  accounts         Account[]
+  sessions         Session[]
+  rsrvs            Rsvp[]
+  reminders        Reminder[]
+  savedEvents      SavedEvent[]
+  subscription     Subscription?
   manualPayments   ManualPayment[] @relation("ManualPayments")
   reviewedPayments ManualPayment[] @relation("ManualPaymentsReviewed")
-  auditLogs    AuditLog[]
-  emailTokens  EmailToken[]
+  auditLogs        AuditLog[]
+  emailTokens      EmailToken[]
 
   @@index([createdAt])
 }
@@ -154,6 +154,7 @@ model Venue {
 enum EventSourceKind {
   TICKETMASTER
   SEATGEEK
+  EVENTBRITE
   ICS
 }
 
@@ -315,7 +316,7 @@ model ManualPayment {
   durationDays    Int
   utr             String              @unique
   payerNote       String?
-  status          ManualPaymentStatus  @default(PENDING)
+  status          ManualPaymentStatus @default(PENDING)
   reviewedById    String?
   reviewedAt      DateTime?
   rejectionReason String?

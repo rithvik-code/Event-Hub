@@ -3,6 +3,7 @@ import Image from 'next/image';
 import { ArrowRight, CalendarDays, Check, Clock3, MapPin, Search, Sparkles, Star, Users } from 'lucide-react';
 import { EventCard } from '@/components/event-card';
 import { CategoryIcon } from '@/components/category-icon';
+import { LocationSearch } from '@/components/location-search';
 import { LockedFeature } from '@/components/locked-feature';
 import { buttonVariants } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -67,6 +68,13 @@ export default async function HomePage() {
                 Explore events <ArrowRight className="size-4" />
               </button>
             </form>
+
+            <div className="mt-3 max-w-xl">
+              <LocationSearch
+                filters={{ q: '', category: '', city: '', when: 'all', radius: 25 }}
+                className="bg-background/80 backdrop-blur"
+              />
+            </div>
 
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <span className="text-xs font-medium text-muted-foreground">Popular:</span>

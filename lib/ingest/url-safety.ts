@@ -27,7 +27,8 @@ function parseIpv4(host: string): number[] | null {
 }
 
 function isPrivateIpv4(octets: number[]): boolean {
-  const [a, b] = octets;
+  const a = octets[0] ?? -1;
+  const b = octets[1] ?? -1;
   if (a === 0 || a === 10 || a === 127) return true;
   if (a === 100 && b >= 64 && b <= 127) return true;
   if (a === 169 && b === 254) return true;

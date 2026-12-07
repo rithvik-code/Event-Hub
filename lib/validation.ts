@@ -154,6 +154,7 @@ export const eventSourceSchema = z
     keyword: z.string().trim().max(80).optional().default(''),
     feedUrl: z.string().trim().max(500).optional().default(''),
     category: z.enum(INGEST_CATEGORIES).optional().default('community'),
+    timezone: z.string().trim().max(64).optional().default('America/Los_Angeles'),
   })
   .superRefine((value, ctx) => {
     if (value.kind === 'ICS') {

@@ -1,4 +1,4 @@
-import { RRule } from 'rrule';
+import { RRule, RRuleSet } from 'rrule';
 import { fromZonedTime } from 'date-fns-tz';
 import { inferCategory, normalizeCategorySlug } from '@/lib/ingest/categories';
 import { cleanText, safeHttpUrl, safeImageUrl, summarize } from '@/lib/ingest/sanitize';
@@ -214,8 +214,10 @@ function buildEvent(
     .join(',');
 
   const geo = firstProperty(properties, 'GEO')?.value.split(';').map(Number);
-  const geoLat = geo && geo.length === 2 && Number.isFinite(geo[0]) ? geo[0] : null;
-  const geoLng = geo && geo.length === 2 && Number.isFinite(geo[1]) ? geo[1] : null;
+  const geoLat: number | null =
+    geo && geo.length === 2 && Number.isFinite(geo[0]) ? (geo[0] as number) : null;
+  const geoLng: number | null =
+    geo && geo.length === 2 && Number.isFinite(geo[1]) ? (geo[1] as number) : null;
 
   const title = cleanText(summary, 140) || 'Untitled event';
   const description =
@@ -260,22 +262,23 @@ function occurrencesFor(
   if (!rrule) return [startAt];
 
   try {
-    const rule = RRule.fromString(
-      `DTSTART:${formatUtcForRrule(startAt)}\nRRULE:${rrule.trim()}`,
+    const set = new RRuleSet();
+    set.rrule(
+      RRule.fromString(`DTSTART:${formatUtcForRrule(startAt)}\nRRULE:${rrule.trim()}`),
     );
 
     for (const property of allProperties(properties, 'EXDATE')) {
       for (const value of property.value.split(',')) {
         const excluded = parseIcsDate(value, property.params, DEFAULT_TIMEZONE);
-        if (excluded) rule.exdate(excluded);
+        if (excluded) set.exdate(excluded);
       }
     }
 
-    const occurrences = rule.between(now, horizon, true).slice(0, MAX_OCCURRENCES);
+    const occurrences = set.between(now, horizon, true).slice(0, MAX_OCCURRENCES);
     if (occurrences.length > 0) return occurrences;
 
     // A recurrence that has not started yet still deserves its first instance.
-    const first = rule.after(now, true);
+    const first = set.after(now, true);
     return first ? [first] : [];
   } catch {
     // Malformed RRULE: keep the single DTSTART instance rather than dropping it.

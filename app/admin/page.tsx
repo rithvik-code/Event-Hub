@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  Globe2,
   Pencil,
   Plus,
   Shield,
@@ -39,24 +40,39 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
   const admin = await requireAdminPage();
   const now = new Date();
 
-  const [events, totalEvents, publishedEvents, vipEvents, upcomingEvents, users, premiums, pendingUpi, going, reminders, logs] =
-    await Promise.all([
-      getAdminEvents(),
-      prisma.event.count(),
-      prisma.event.count({ where: { isPublished: true } }),
-      prisma.event.count({ where: { isVip: true } }),
-      prisma.event.count({ where: { startAt: { gte: now }, isPublished: true } }),
-      prisma.user.count(),
-      prisma.subscription.count({ where: { status: { in: ['active', 'trialing', 'past_due'] } } }),
-      prisma.manualPayment.count({ where: { status: 'PENDING' } }),
-      prisma.rsvp.count({ where: { status: 'GOING' } }),
-      prisma.reminder.count({ where: { sentAt: null } }),
-      prisma.auditLog.findMany({
-        select: { id: true, action: true, targetType: true, createdAt: true, actor: { select: { email: true } } },
-        orderBy: { createdAt: 'desc' },
-        take: 8,
-      }),
-    ]);
+  const [
+    events,
+    totalEvents,
+    publishedEvents,
+    vipEvents,
+    upcomingEvents,
+    users,
+    premiums,
+    pendingUpi,
+    going,
+    reminders,
+    ingestedEvents,
+    sourceCount,
+    logs,
+  ] = await Promise.all([
+    getAdminEvents(),
+    prisma.event.count(),
+    prisma.event.count({ where: { isPublished: true } }),
+    prisma.event.count({ where: { isVip: true } }),
+    prisma.event.count({ where: { startAt: { gte: now }, isPublished: true } }),
+    prisma.user.count(),
+    prisma.subscription.count({ where: { status: { in: ['active', 'trialing', 'past_due'] } } }),
+    prisma.manualPayment.count({ where: { status: 'PENDING' } }),
+    prisma.rsvp.count({ where: { status: 'GOING' } }),
+    prisma.reminder.count({ where: { sentAt: null } }),
+    prisma.event.count({ where: { sourceId: { not: null } } }),
+    prisma.eventSource.count(),
+    prisma.auditLog.findMany({
+      select: { id: true, action: true, targetType: true, createdAt: true, actor: { select: { email: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 8,
+    }),
+  ]);
 
   const created = first(params.created) === '1';
   const saved = first(params.saved) === '1';
@@ -76,6 +92,17 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
           </p>
         </div>
         <div className="flex flex-wrap gap-2 self-start">
+          <Link
+            href="/admin/sources"
+            className={cn(buttonVariants({ variant: 'outline' }), 'gap-2')}
+          >
+            <Globe2 className="size-4" /> Event sources
+            {sourceCount ? (
+              <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+                {sourceCount}
+              </Badge>
+            ) : null}
+          </Link>
           <Link
             href="/admin/payments"
             className={cn(buttonVariants({ variant: 'outline' }), 'gap-2')}
@@ -106,6 +133,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
         <Stat icon={<BarChart3 className="size-4" />} label="Going RSVPs" value={going} hint="all events" />
         <Stat icon={<CalendarDays className="size-4" />} label="Queued reminders" value={reminders} hint="unsent" />
         <Stat icon={<Wallet className="size-4" />} label="UPI pending" value={pendingUpi} hint="needs review" />
+        <Stat icon={<Globe2 className="size-4" />} label="Imported events" value={ingestedEvents} hint={`${sourceCount} source${sourceCount === 1 ? '' : 's'}`} />
       </div>
 
       <section className="mt-8" aria-labelledby="events-heading">
