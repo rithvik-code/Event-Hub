@@ -44,6 +44,16 @@ function cspFor(nonce: string) {
   ].join('; ');
 }
 
+function canonicalOrigin(fallback: string) {
+  const configured = process.env.NEXT_PUBLIC_APP_URL;
+  if (!configured) return fallback;
+  try {
+    return new URL(configured).origin;
+  } catch {
+    return fallback;
+  }
+}
+
 function withSecurityHeaders(response: NextResponse, csp: string, nonce: string) {
   response.headers.set('Content-Security-Policy', csp);
   response.headers.set('x-nonce', nonce);
@@ -61,14 +71,16 @@ export default auth((request) => {
   );
   const needsAuthForRsvp = /^\/events\/[^/]+\/rsvp\/?$/.test(pathname);
 
+  const origin = canonicalOrigin(nextUrl.origin);
+
   if ((needsAuth || needsAuthForRsvp) && !request.auth?.user?.id) {
-    const loginUrl = new URL('/login', nextUrl.origin);
+    const loginUrl = new URL('/login', origin);
     loginUrl.searchParams.set('next', `${pathname}${nextUrl.search}`);
     return withSecurityHeaders(NextResponse.redirect(loginUrl), csp, nonce);
   }
 
   if (pathname.startsWith('/admin') && request.auth?.user?.role !== 'ADMIN') {
-    const dashboardUrl = new URL('/dashboard?error=forbidden', nextUrl.origin);
+    const dashboardUrl = new URL('/dashboard?error=forbidden', origin);
     return withSecurityHeaders(NextResponse.redirect(dashboardUrl), csp, nonce);
   }
 

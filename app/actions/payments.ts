@@ -79,7 +79,17 @@ export async function submitUpiPaymentAction(formData: FormData) {
     });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-      redirect('/account/billing?upi=duplicate');
+      // Do not confirm that another member already used this UTR. Only the
+      // member who submitted it sees the specific "duplicate" message.
+      const existing = await prisma.manualPayment.findUnique({
+        where: { utr: parsed.data.utr },
+        select: { userId: true },
+      });
+      redirect(
+        existing?.userId === user.id
+          ? '/account/billing?upi=duplicate'
+          : '/account/billing?upi=unavailable',
+      );
     }
     throw error;
   }

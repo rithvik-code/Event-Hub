@@ -148,20 +148,16 @@ export async function requireApiAdmin(): Promise<SessionUser> {
  * Auth.js also enforces Origin on its own endpoints and Next.js does the same
  * for Server Actions; this extends the same guarantee to custom API routes.
  */
-export function assertSameOriginHeaders(headerList: Headers, requestUrl?: string): void {
+export function assertSameOriginHeaders(headerList: Headers): void {
   const origin = headerList.get('origin');
   const allowedOrigins = new Set<string>();
   try {
+    // Only the configured canonical origin is trusted. Do not derive the
+    // expected origin from the request Host header, which a direct client can
+    // spoof.
     allowedOrigins.add(new URL(getEnv().NEXT_PUBLIC_APP_URL).origin);
   } catch {
     /* ignore invalid env */
-  }
-  if (requestUrl) {
-    try {
-      allowedOrigins.add(new URL(requestUrl).origin);
-    } catch {
-      /* ignore */
-    }
   }
 
   if (!origin) {
@@ -178,7 +174,7 @@ export function assertSameOriginHeaders(headerList: Headers, requestUrl?: string
 }
 
 export function assertSameOrigin(request: Request): void {
-  assertSameOriginHeaders(request.headers, request.url);
+  assertSameOriginHeaders(request.headers);
 }
 
 /**

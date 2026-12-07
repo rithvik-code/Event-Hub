@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { checkManualApproval } from '@/lib/payments/manual-rules';
-import { manualPlanDurationDays, manualPlanPriceId } from '@/lib/payments/plans';
+import {
+  buildUpiUri,
+  manualPlanDurationDays,
+  manualPlanPriceId,
+  sanitizePayeeName,
+} from '@/lib/payments/plans';
 
 const base = {
   paymentUserId: 'user_1',
@@ -57,5 +62,29 @@ describe('plan metadata', () => {
     expect(manualPlanDurationDays('YEARLY')).toBe(365);
     expect(manualPlanPriceId('MONTHLY')).toBe('upi_manual_monthly');
     expect(manualPlanPriceId('YEARLY')).toBe('upi_manual_yearly');
+  });
+});
+
+describe('buildUpiUri', () => {
+  it('encodes the configured payee and server-computed amount', () => {
+    const uri = buildUpiUri({
+      upiId: 'itzrithvik769@okaxis',
+      payeeName: 'Itz Rithvik',
+      amountInr: 99,
+      note: 'Local-Event Hub Monthly',
+    });
+    const url = new URL(uri);
+
+    expect(url.protocol).toBe('upi:');
+    expect(url.searchParams.get('pa')).toBe('itzrithvik769@okaxis');
+    expect(url.searchParams.get('pn')).toBe('Itz Rithvik');
+    expect(url.searchParams.get('am')).toBe('99');
+    expect(url.searchParams.get('cu')).toBe('INR');
+    expect(url.searchParams.get('tn')).toBe('Local-Event Hub Monthly');
+  });
+
+  it('strips control characters and caps the payee display name', () => {
+    expect(sanitizePayeeName(' Itz\u0000 Rithvik ')).toBe('Itz Rithvik');
+    expect(sanitizePayeeName('x'.repeat(80))).toHaveLength(50);
   });
 });

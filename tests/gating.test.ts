@@ -148,6 +148,13 @@ describe('assertSameOrigin', () => {
     expect(() => assertSameOrigin(request)).toThrow(ApiError);
   });
 
+  it('does not trust a spoofed request URL as an allowed origin', () => {
+    const request = new Request('https://evil.example/api/reminders', {
+      headers: { origin: 'https://evil.example' },
+    });
+    expect(() => assertSameOrigin(request)).toThrow(ApiError);
+  });
+
   it('allows non-browser clients outside production', () => {
     const request = new Request('http://localhost:3100/api/reminders');
     expect(() => assertSameOrigin(request)).not.toThrow();

@@ -100,7 +100,11 @@ data cannot be reached by URL editing, API calls, or client-side manipulation.
   non-positive amounts, so a tampered row cannot grant an oversized period.
 - Submitting a payment requires a verified email address. UTRs are normalized
   (trimmed, uppercased), validated as 8–30 alphanumerics, and unique at the
-  database level. Audit entries store only the last four UTR characters.
+  database level. A CHECK constraint (`ManualPayment_utr_normalized`) enforces
+  the canonical uppercase format so case variants cannot bypass uniqueness.
+  Audit entries store only the last four UTR characters.
+- A UTR collision with another member's submission returns a generic error, so
+  the endpoint cannot be used to confirm that a particular reference exists.
 - The admin must verify the UTR against the bank/UPI statement. This is a manual
   trust boundary by design; it is not suitable for unattended, high-volume sales.
 - `UPI_ID` is validated as `local@bank` at startup, and `UPI_QR_IMAGE_PATH` must
@@ -112,7 +116,8 @@ data cannot be reached by URL editing, API calls, or client-side manipulation.
 - **Zod** schemas validate auth, account, admin, RSVP, reminder, saved-event,
   billing, and offline-sync inputs.
 - Cookie-authenticated custom APIs call `assertSameOrigin()`. In production, a
-  missing or mismatched `Origin` is rejected with `403 csrf_failed`.
+  missing or mismatched `Origin` is rejected with `403 csrf_failed`. The allowed
+  origin comes only from `NEXT_PUBLIC_APP_URL`; the request Host is never trusted.
 - Next.js Server Actions have built-in Origin checks; payment Server Actions call
   `assertSameOriginAction()` as defense-in-depth. Auth.js validates its own
   endpoints. Request bodies are size-limited to 512 KB.
@@ -141,6 +146,8 @@ data cannot be reached by URL editing, API calls, or client-side manipulation.
   `Permissions-Policy`, `Cross-Origin-Opener-Policy: same-origin`.
 - `frame-ancestors 'none'`, `base-uri 'self'`, `object-src 'none'`.
 - Private routes return `X-Robots-Tag: noindex, nofollow`.
+- Auth/admin redirects use the configured canonical origin rather than the
+  request Host, preventing Host-header open redirects.
 
 ### Privacy and GDPR
 

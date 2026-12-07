@@ -25,6 +25,7 @@ import { isBillingConfigured, isDevBillingEnabled } from '@/lib/env';
 import {
   formatInr,
   getUpiId,
+  getUpiPayeeName,
   getUpiPlans,
   getUpiQrDataUrl,
   getUpiQrImagePath,
@@ -85,6 +86,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Sear
   }
   const staticQrPath = getUpiQrImagePath();
   const upiId = getUpiId();
+  const upiPayeeName = getUpiPayeeName();
   const manual = subscription?.priceId?.startsWith('upi_manual') ?? false;
   const upiMeta = manual || (upiEnabled && !subscription?.stripeCustomerId);
   const latestApprovedUtr = manualPayments.find((payment) => payment.status === 'APPROVED')?.utr;
@@ -303,6 +305,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Sear
           qrByPlan={upiQrByPlan}
           staticQrPath={staticQrPath}
           upiId={upiId}
+          payeeName={upiPayeeName}
           isPremium={entitlement.isPremium}
         />
       ) : null}
@@ -443,7 +446,12 @@ const UPI_NOTICES: Record<string, { tone: 'success' | 'danger' | 'warning'; mess
   },
   duplicate: {
     tone: 'danger',
-    message: 'That UTR has already been submitted. Check the reference or contact support.',
+    message: 'You already submitted this UTR. Check the reference or contact support.',
+  },
+  unavailable: {
+    tone: 'danger',
+    message:
+      'That reference could not be accepted. Double-check the UTR and try again, or contact support if you believe it is correct.',
   },
   rate_limited: {
     tone: 'warning',

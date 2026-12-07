@@ -1,6 +1,6 @@
 import 'server-only';
 import { getEnv } from '@/lib/env';
-import { UPI_PLANS, type UpiPlanId } from '@/lib/payments/plans';
+import { UPI_PLANS, buildUpiUri, type UpiPlanId } from '@/lib/payments/plans';
 
 export { UPI_PLANS };
 export type { UpiPlanId };
@@ -37,9 +37,9 @@ export function getUpiId(): string | null {
   return getEnv().UPI_ID ?? null;
 }
 
-/** UPI `pn` is a display hint; keep it short and free of control characters. */
-function payeeNameForUri(name: string): string {
-  return name.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 50);
+export function getUpiPayeeName(): string | null {
+  const env = getEnv();
+  return env.UPI_ID ? env.UPI_PAYEE_NAME : null;
 }
 
 export function getUpiPlan(plan: UpiPlanId): UpiPlan {
@@ -47,17 +47,14 @@ export function getUpiPlan(plan: UpiPlanId): UpiPlan {
   const base = UPI_PLANS[plan];
   const amountInr = plan === 'monthly' ? env.UPI_MONTHLY_PRICE_INR : env.UPI_YEARLY_PRICE_INR;
 
-  let upiUri: string | null = null;
-  if (env.UPI_ID) {
-    const params = new URLSearchParams({
-      pa: env.UPI_ID,
-      pn: payeeNameForUri(env.UPI_PAYEE_NAME),
-      am: String(amountInr),
-      cu: 'INR',
-      tn: `Local-Event Hub ${base.label}`,
-    });
-    upiUri = `upi://pay?${params.toString()}`;
-  }
+  const upiUri = env.UPI_ID
+    ? buildUpiUri({
+        upiId: env.UPI_ID,
+        payeeName: env.UPI_PAYEE_NAME,
+        amountInr,
+        note: `Local-Event Hub ${base.label}`,
+      })
+    : null;
 
   return {
     id: plan,

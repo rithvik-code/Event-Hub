@@ -11,12 +11,14 @@ export function UpiPaymentPanel({
   qrByPlan,
   staticQrPath,
   upiId,
+  payeeName,
   isPremium,
 }: {
   plans: UpiPlan[];
   qrByPlan: Record<UpiPlanId, string | null>;
   staticQrPath: string | null;
   upiId: string | null;
+  payeeName: string | null;
   isPremium: boolean;
 }) {
   const qrFor = (plan: UpiPlan) => qrByPlan[plan.id] ?? staticQrPath;
@@ -78,6 +80,11 @@ export function UpiPaymentPanel({
                   </div>
                 )}
                 <div className="min-w-0 space-y-2 text-xs leading-5 text-muted-foreground">
+                  {payeeName ? (
+                    <p>
+                      Payee: <span className="font-medium text-foreground">{payeeName}</span>
+                    </p>
+                  ) : null}
                   {upiId ? (
                     <p>
                       UPI ID:{' '}

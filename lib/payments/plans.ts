@@ -32,3 +32,28 @@ export function manualPlanDurationDays(plan: ManualPlan): number {
 export function manualPlanPriceId(plan: ManualPlan): string {
   return plan === 'YEARLY' ? UPI_PLANS.yearly.priceId : UPI_PLANS.monthly.priceId;
 }
+
+/** UPI `pn` is a display hint; keep it short and free of control characters. */
+export function sanitizePayeeName(name: string): string {
+  return name.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 50);
+}
+
+/**
+ * Build the `upi://pay` URI encoded into the QR. Amounts are always supplied
+ * by the server from the plan, never from client input.
+ */
+export function buildUpiUri(input: {
+  upiId: string;
+  payeeName: string;
+  amountInr: number;
+  note: string;
+}): string {
+  const params = new URLSearchParams({
+    pa: input.upiId,
+    pn: sanitizePayeeName(input.payeeName),
+    am: String(input.amountInr),
+    cu: 'INR',
+    tn: input.note,
+  });
+  return `upi://pay?${params.toString()}`;
+}
