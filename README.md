@@ -561,12 +561,17 @@ Target: **Vercel + Neon**.
    `DIRECT_URL` (direct).
 2. Add all production environment variables in Vercel. Set
    `ENABLE_DEV_BILLING=false`.
-3. Run `npx prisma migrate deploy` (or `prisma db push` for a new database) and
-   `npm run db:seed` once if you want demo data.
-4. Deploy. Configure the Stripe webhook endpoint and scheduled crons for
-   `/api/cron/reminders` and `/api/cron/ingest`, both with
-   `Authorization: Bearer $CRON_SECRET`.
-5. Verify:
+3. Run `npx prisma migrate deploy`, then
+   `SEED_CATEGORIES_ONLY=1 npm run db:seed:cities` to provision the category
+   list (or `npm run db:seed:cities` to also add demo events).
+4. Deploy. `vercel.json` schedules `/api/cron/reminders` and
+   `/api/cron/ingest`; set `CRON_SECRET` and Vercel signs each request with
+   `Authorization: Bearer $CRON_SECRET`. Vercel Hobby allows one run per day, so
+   use an external scheduler if reminders need to fire more often.
+5. Create your account on the live site, then run
+   `npm run db:promote -- you@example.com` to unlock `/admin` (UPI review, events,
+   ingestion sources).
+6. Verify:
    - `/api/auth/session` works over HTTPS;
    - Stripe Checkout → webhook → premium access;
    - free users cannot reach `/vip` or VIP JSON;
