@@ -76,7 +76,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
         </div>
       </div>
 
-      {verified ? <Notice tone="success">Email verified. You can RSVP and manage billing now.</Notice> : null}
+      {verified ? <Notice tone="success">Email verified. You can RSVP and set reminders now.</Notice> : null}
       {saved ? <Notice tone="success">Profile saved.</Notice> : null}
       {welcome ? (
         <Notice tone="info">
@@ -96,7 +96,8 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
       ) : null}
       {verifyRequired ? (
         <Notice tone="warning">
-          Verify your email before RSVPing or starting a membership.
+          Verify your email before RSVPing or setting reminders. Browsing and Premium payments do
+          not require verification.
         </Notice>
       ) : null}
       {resend === 'sent' ? <Notice tone="success">New verification email sent.</Notice> : null}

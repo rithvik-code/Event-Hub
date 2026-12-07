@@ -150,7 +150,8 @@ Guards in `lib/guards.ts` enforce this consistently:
 - Pages: `requirePremiumPage(feature, nextPath)` → redirect to
   `/pricing?locked=<feature>`.
 - APIs: `requireApiPremium(feature)` → `403 premium_required`; unauthenticated
-  requests → `401 unauthenticated`; unverified email → `403 email_unverified`.
+  requests → `401 unauthenticated`. Email verification is not required for
+  Premium access or billing — only for actions that send mail (RSVP, reminders).
 - Admin pages/APIs require `role === 'ADMIN'`.
 
 VIP content is filtered **server-side**. Free users:
@@ -212,7 +213,7 @@ paid time. The same entitlement helper therefore gates both payment methods.
 | `GET /api/events/[slug]/ics` | Premium for VIP |
 | `GET/POST/DELETE /api/reminders` | Premium |
 | `GET/POST/DELETE /api/saved` | Premium |
-| `POST /api/billing/checkout` | Signed in and verified |
+| `POST /api/billing/checkout` | Signed in |
 | `GET /api/billing/return` | Stripe success return; reconciles the session |
 | `POST /api/billing/portal` | Signed in |
 | `POST /api/billing/dev-upgrade` | Development only |
@@ -266,10 +267,9 @@ to the server console instead.
 ### Local development without email
 
 Leave `RESEND_API_KEY` empty. Verification links appear in the dev server log
-as `email.dev_console`, and both `/verify-email` and `/account` show an
-**Open verification link (dev)** button that creates a fresh link and opens it
-directly. The shortcut is disabled in production and disappears automatically
-once a Resend key is configured.
+as `email.dev_console`. In any non-production environment, `/verify-email` and
+`/account` also show an **Open verification link (dev)** button that creates a
+fresh link and opens it directly. The shortcut never runs in production.
 
 ### Sending real email
 
@@ -315,7 +315,8 @@ Security properties of this path:
   own payment.
 - Duration is derived from the plan and enforced by a database CHECK constraint.
 - Submit and review actions are rate-limited per user/admin and per hashed IP.
-- Payment actions require a same-origin request and a verified email address.
+- Payment actions require a same-origin request. Email verification is not a
+  prerequisite for paying: the admin reviews every UTR before access changes.
 - UTRs are unique and audit logs keep only the last four characters.
 
 Manual payments are intentionally **one-time**: each approved payment grants 30

@@ -18,7 +18,7 @@ vi.mock('resend', () => ({
   },
 }));
 
-import { isEmailConfigured, sendEmail } from '@/lib/email';
+import { isEmailConfigured, sendEmail, sendVerificationEmail, verificationUrl } from '@/lib/email';
 
 const input = {
   to: 'member@example.com',
@@ -90,5 +90,21 @@ describe('sendEmail', () => {
 
     mocks.env.RESEND_API_KEY = 're_test_key';
     expect(isEmailConfigured()).toBe(true);
+  });
+});
+
+describe('verification links', () => {
+  it('builds the link from an explicit origin when one is supplied', () => {
+    expect(verificationUrl('tok_123', 'http://192.168.1.20:3100')).toBe(
+      'http://192.168.1.20:3100/verify-email?token=tok_123',
+    );
+  });
+
+  it('includes a pasteable code and a 24 hour expiry in the message', async () => {
+    await sendVerificationEmail('member@example.com', 'Ada Lovelace', 'tok_12345678901234567890');
+
+    const call = mocks.log.mock.calls.find((entry) => entry[1] === 'email.dev_console');
+    expect(call?.[2].text).toContain('tok_12345678901234567890');
+    expect(call?.[2].text).toContain('24 hours');
   });
 });

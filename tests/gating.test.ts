@@ -83,7 +83,7 @@ describe('API guards', () => {
     await expect(requireApiUser()).rejects.toMatchObject({ status: 401 });
   });
 
-  it('returns 403 for a verified free member', async () => {
+  it('returns 403 for a free member', async () => {
     signedIn();
     await expect(requireApiPremium('vip')).rejects.toMatchObject({
       status: 403,

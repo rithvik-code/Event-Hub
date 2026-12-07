@@ -27,7 +27,7 @@ export function SiteBanners({
             <p className="flex items-center gap-2 text-warning">
               <MailWarning className="size-4 shrink-0" />
               <span>
-                Verify your email to RSVP and start a membership.
+                Verify your email to RSVP and get reminders. Browsing and paying stay open.
               </span>
             </p>
             <form action={resendVerificationAction}>

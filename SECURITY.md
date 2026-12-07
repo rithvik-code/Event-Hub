@@ -38,9 +38,11 @@ data cannot be reached by URL editing, API calls, or client-side manipulation.
   `m=19456`, `t=2`, `p=1`). Argon2id hashes are self-describing, so existing
   hashes continue to verify.
 - **Auth.js v5** with JWT sessions. Passwords are never stored or logged.
-- **Email verification** is required before authenticated mutations
-  (RSVP, reminders, saved events, billing checkout). Unverified users receive
-  `403 email_unverified` from APIs.
+- **Email verification** is required before actions that send mail (RSVP,
+  reminders). It is deliberately **not** required to pay for Premium or to view
+  Premium content: billing is gated by an admin-reviewed UPI reference, and
+  blocking checkout on email delivery would stop paying members. Unverified
+  users receive `403 email_unverified` from those mail-sending APIs.
 - **Session revocation**: every user row has a `sessionVersion`. Password resets
   increment it; `getSessionUser()` compares the JWT value with the database and
   rejects stale sessions.
@@ -98,7 +100,8 @@ data cannot be reached by URL editing, API calls, or client-side manipulation.
   CHECK constraints (`ManualPayment_duration_matches_plan`,
   `ManualPayment_amount_positive`) independently reject mismatched durations or
   non-positive amounts, so a tampered row cannot grant an oversized period.
-- Submitting a payment requires a verified email address. UTRs are normalized
+- Submitting a payment does not require email verification; the admin review is
+  the control that prevents access changes. UTRs are normalized
   (trimmed, uppercased), validated as 8–30 alphanumerics, and unique at the
   database level. A CHECK constraint (`ManualPayment_utr_normalized`) enforces
   the canonical uppercase format so case variants cannot bypass uniqueness.
