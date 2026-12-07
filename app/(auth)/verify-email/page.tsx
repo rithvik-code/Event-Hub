@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeft, CheckCircle2, MailCheck, MailWarning } from 'lucide-react';
-import { resendVerificationAction, verifyEmailAction } from '@/app/actions/auth';
+import { resendVerificationAction, verifyEmailAction, devVerificationLinkAction } from '@/app/actions/auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { getSessionUser } from '@/lib/guards';
+import { isEmailConfigured } from '@/lib/email';
 
 export const metadata: Metadata = {
   title: 'Verify your email',
@@ -24,6 +25,7 @@ export default async function VerifyEmailPage({ searchParams }: { searchParams: 
   const sent = first(params.sent) === '1';
   const invalid = first(params.error) === 'invalid';
   const user = await getSessionUser();
+  const devMail = process.env.NODE_ENV !== 'production' && !isEmailConfigured();
 
   return (
     <div>
@@ -64,6 +66,34 @@ export default async function VerifyEmailPage({ searchParams }: { searchParams: 
         <div className="mt-4 flex items-start gap-2 rounded-xl border border-success/20 bg-success-soft/60 p-3 text-sm text-success">
           <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
           If that address belongs to an unverified account, a fresh link is on its way.
+        </div>
+      ) : null}
+
+      {devMail ? (
+        <div className="mt-4 rounded-xl border border-warning/30 bg-warning-soft/60 p-4">
+          <p className="flex items-start gap-2 text-sm font-medium">
+            <MailWarning className="mt-0.5 size-4 shrink-0 text-warning" />
+            Email delivery is not configured in this environment.
+          </p>
+          <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
+            No message was actually sent. Set <code className="rounded bg-background px-1">RESEND_API_KEY</code>{' '}
+            to deliver real mail, or open a fresh verification link directly with the development
+            shortcut below.
+          </p>
+          <form action={devVerificationLinkAction} className="mt-3">
+            {user ? (
+              <Button type="submit" size="sm" variant="outline">
+                Open verification link (dev)
+              </Button>
+            ) : (
+              <p className="text-xs leading-5 text-muted-foreground">
+                <Link href="/login?next=%2Fverify-email" className="font-medium text-primary underline underline-offset-2">
+                  Sign in
+                </Link>{' '}
+                to open a verification link without email.
+              </p>
+            )}
+          </form>
         </div>
       ) : null}
 

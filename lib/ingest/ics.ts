@@ -188,7 +188,7 @@ function venueFromLocation(location: string, options: IcsParseOptions) {
   return {
     name,
     addressLine: addressLine || name,
-    city: cleanText(options.city, 80) || 'Portland',
+    city: cleanText(options.city, 80),
     region: cleanText(options.region, 40),
     postalCode: '',
     lat: options.lat ?? null,

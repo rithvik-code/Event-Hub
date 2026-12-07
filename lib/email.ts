@@ -11,6 +11,11 @@ type EmailInput = {
   text: string;
 };
 
+/** True when a Resend API key is present. Without it, dev logs instead of sending. */
+export function isEmailConfigured(): boolean {
+  return Boolean(getEnv().RESEND_API_KEY);
+}
+
 export async function sendEmail(input: EmailInput): Promise<boolean> {
   const env = getEnv();
 
@@ -19,6 +24,8 @@ export async function sendEmail(input: EmailInput): Promise<boolean> {
       log('warn', 'email.not_configured', { subject: input.subject });
       return false;
     }
+    // Development fallback: no provider is configured, so print the full
+    // message (including one-time links) to the server console.
     log('info', 'email.dev_console', {
       to: input.to,
       subject: input.subject,

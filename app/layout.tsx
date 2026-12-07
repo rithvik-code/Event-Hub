@@ -25,7 +25,7 @@ export const metadata: Metadata = {
   },
   description:
     'Discover community events, workshops, and meetups near you — free to browse. Premium unlocks RSVPs, reminders, VIP events, and offline sync.',
-  keywords: ['local events', 'community calendar', 'meetups', 'workshops', 'Portland events'],
+  keywords: ['local events', 'events near me', 'community calendar', 'meetups', 'workshops'],
   applicationName: 'Local-Event Hub',
   authors: [{ name: 'Local-Event Hub' }],
   openGraph: {

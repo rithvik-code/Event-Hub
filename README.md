@@ -19,7 +19,9 @@ Stripe Billing, Zod, and Resend.
 - [How Premium works](#how-premium-works)
 - [Routes](#routes)
 - [Environment variables](#environment-variables)
+- [Email setup (Resend)](#email-setup-resend)
 - [Nearby discovery and event ingestion](#nearby-discovery-and-event-ingestion)
+- [Target platform architecture](docs/architecture.md)
 - [Stripe setup](#stripe-setup)
 - [Testing](#testing)
 - [Security notes](#security-notes)
@@ -241,6 +243,44 @@ Production fails fast if required secrets are missing (`lib/env.ts`).
 
 ---
 
+## Email setup (Resend)
+
+Verification, password-reset, and reminder emails go through Resend. **No email
+is sent until `RESEND_API_KEY` is set** — in development the message is printed
+to the server console instead.
+
+### Local development without email
+
+Leave `RESEND_API_KEY` empty. Verification links appear in the dev server log
+as `email.dev_console`, and both `/verify-email` and `/account` show an
+**Open verification link (dev)** button that creates a fresh link and opens it
+directly. The shortcut is disabled in production and disappears automatically
+once a Resend key is configured.
+
+### Sending real email
+
+1. Create a [Resend](https://resend.com) account and API key.
+2. Verify a domain under **Resend → Domains** and set
+   `EMAIL_FROM="Local-Event Hub <hello@your-domain.com>"`.
+   For a quick test you can instead use
+   `EMAIL_FROM="Local-Event Hub <onboarding@resend.dev>"`, but Resend's shared
+   sender only delivers to the email address on your own Resend account.
+3. Set `RESEND_API_KEY` and restart the server.
+4. Sign up, or press **Resend link** on `/verify-email`. Delivery failures now
+   surface as a notice on the account page and as `email.send_failed` in the
+   server log with the provider's message.
+
+### “I got no email” checklist
+
+- `RESEND_API_KEY` is empty → development only logs the message.
+- `EMAIL_FROM` uses a domain that is not verified in Resend.
+- The shared `onboarding@resend.dev` sender is being used to email someone other
+  than the Resend account owner.
+- The message landed in spam; check the **Emails** log in the Resend dashboard
+  for the actual delivery status and bounce reason.
+
+---
+
 ## UPI setup (India, no gateway fee)
 
 1. Put the UPI ID that should receive payments in `UPI_ID` (this build uses
@@ -283,6 +323,15 @@ and **never stored**. Distance is computed with the haversine formula; a
 bounding-box pre-filter runs in PostgreSQL first so the exact-distance pass only
 touches a small candidate set. Radius options are 5/10/25/50 miles and the
 server clamps anything outside 1–100.
+
+Search is **not tied to a city**. Any coordinates work, and the city filter is a
+free-text field matched against event venues. What appears in a given area is
+determined by which sources are connected, not by code defaults: the seed data
+is Portland-only for demo purposes, and imported events are written with the
+venue city returned by the source. When a source omits a city, the event is
+skipped rather than mislabelled. See
+[`docs/architecture.md`](docs/architecture.md) for the target multi-city,
+multi-source design.
 
 ### External sources
 

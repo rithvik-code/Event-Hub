@@ -16,7 +16,7 @@ import { checkRateLimit, clientIpFromHeaders, hashIdentity, RATE_LIMITS } from '
 import { audit } from '@/lib/audit';
 import { safeNextPath } from '@/lib/utils';
 import { createEmailToken, consumeEmailToken } from '@/lib/tokens';
-import { sendVerificationEmail, sendPasswordResetEmail, sendEmail } from '@/lib/email';
+import { sendVerificationEmail, sendPasswordResetEmail, sendEmail, isEmailConfigured } from '@/lib/email';
 import { log } from '@/lib/logger';
 
 // Argon2id is the library default. These parameters follow OWASP guidance.
@@ -138,7 +138,8 @@ export async function signupAction(formData: FormData) {
   }
 
   const token = await createEmailToken(user.id, 'VERIFY_EMAIL');
-  await sendVerificationEmail(user.email, user.name, token).catch(() => undefined);
+  const delivered = await sendVerificationEmail(user.email, user.name, token).catch(() => false);
+  const mailState = isEmailConfigured() ? (delivered ? '' : '&mail=failed') : '&mail=dev';
 
   await audit({
     actorUserId: user.id,
@@ -153,7 +154,7 @@ export async function signupAction(formData: FormData) {
     await signIn('credentials', {
       email: parsed.data.email,
       password: parsed.data.password,
-      redirectTo: '/account?welcome=1&verify=1',
+      redirectTo: `/account?welcome=1&verify=1${mailState}`,
     });
   } catch (error) {
     if (isRedirectError(error)) throw error;
@@ -215,9 +216,12 @@ export async function resendVerificationAction(formData: FormData) {
     select: { id: true, email: true, name: true, emailVerifiedAt: true },
   });
 
+  let state: 'sent' | 'dev' | 'failed' = 'sent';
+
   if (user && !user.emailVerifiedAt) {
     const token = await createEmailToken(user.id, 'VERIFY_EMAIL');
-    await sendVerificationEmail(user.email, user.name, token).catch(() => undefined);
+    const delivered = await sendVerificationEmail(user.email, user.name, token).catch(() => false);
+    state = isEmailConfigured() ? (delivered ? 'sent' : 'failed') : 'dev';
     await audit({
       actorUserId: user.id,
       action: 'auth.verification_resent',
@@ -228,7 +232,38 @@ export async function resendVerificationAction(formData: FormData) {
     });
   }
 
-  redirect(session?.user?.id ? '/account?resend=sent' : '/verify-email?sent=1');
+  // Keep the anonymous response generic to avoid account enumeration; a
+  // signed-in user can be told whether delivery actually worked.
+  redirect(session?.user?.id ? `/account?resend=${state}` : '/verify-email?sent=1');
+}
+
+/**
+ * Development-only shortcut: when no email provider is configured, generate a
+ * fresh verification token and open the verification page directly. This never
+ * runs in production and is disabled as soon as RESEND_API_KEY is set.
+ */
+export async function devVerificationLinkAction() {
+  if (process.env.NODE_ENV === 'production' || isEmailConfigured()) {
+    redirect('/verify-email?error=invalid');
+  }
+
+  // Only the signed-in account can be verified through the shortcut, so the
+  // development helper can never be used to take over another account.
+  const session = await auth();
+  const email = session?.user?.email;
+
+  if (!email) redirect('/login?next=%2Fverify-email');
+
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true, emailVerifiedAt: true },
+  });
+
+  if (!user) redirect('/verify-email?error=invalid');
+  if (user.emailVerifiedAt) redirect('/login?verified=1');
+
+  const token = await createEmailToken(user.id, 'VERIFY_EMAIL');
+  redirect(`/verify-email?token=${encodeURIComponent(token)}`);
 }
 
 export async function forgotPasswordAction(formData: FormData) {

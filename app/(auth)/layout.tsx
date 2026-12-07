@@ -52,7 +52,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
               <span className="flex size-6 items-center justify-center rounded-full bg-accent text-accent-foreground">
                 <Star className="size-3 fill-current" />
               </span>
-              Priya, Premium member in Portland
+              Priya, Premium member
             </p>
           </div>
 

@@ -68,6 +68,21 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
       ? (categories.find((category) => category.slug === filters.category)?.name ?? 'Events')
       : 'All events';
 
+  // When a radius search comes back empty, offer the widest supported radius
+  // instead of dropping the visitor back into an unfiltered list.
+  const widerRadiusHref = nearby
+    ? (() => {
+        const params = new URLSearchParams();
+        if (filters.q) params.set('q', filters.q);
+        if (filters.category) params.set('category', filters.category);
+        if (filters.when !== 'all') params.set('when', filters.when);
+        params.set('lat', String(filters.lat));
+        params.set('lng', String(filters.lng));
+        params.set('radius', '100');
+        return `/events?${params.toString()}`;
+      })()
+    : '/events';
+
   return (
     <div className="container-page py-10 sm:py-12">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -156,10 +171,14 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
         <div className="mt-6">
           <EmptyState
             icon={<CalendarSearch className="size-6" />}
-            title="No events match those filters"
-            description="Try a broader date range, a different category, or clear the search. New events are added every week."
-            actionLabel="Clear filters"
-            actionHref="/events"
+            title={nearby ? `No events within ${filters.radius} miles` : 'No events match those filters'}
+            description={
+              nearby
+                ? 'Try a wider radius or a different area. Coverage grows as new event sources are connected.'
+                : 'Try a broader date range, a different category, or clear the search. New events are added every week.'
+            }
+            actionLabel={nearby ? 'Search 100 miles' : 'Clear filters'}
+            actionHref={widerRadiusHref}
           />
           {!isPremium ? (
             <div className="mt-6 flex flex-col items-center justify-between gap-3 rounded-2xl border bg-card p-5 text-center sm:flex-row sm:text-left">

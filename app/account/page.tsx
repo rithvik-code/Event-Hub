@@ -11,7 +11,7 @@ import {
   Star,
   UserRound,
 } from 'lucide-react';
-import { resendVerificationAction } from '@/app/actions/auth';
+import { resendVerificationAction, devVerificationLinkAction } from '@/app/actions/auth';
 import { updateProfileAction } from '@/app/actions/account';
 import { AccountDangerZone } from '@/components/account-danger-zone';
 import { SubscriptionBadge } from '@/components/subscription-badge';
@@ -21,6 +21,7 @@ import { Label } from '@/components/ui/label';
 import { getEntitlementForUser, getSubscriptionForUser } from '@/lib/entitlement.server';
 import { requirePageUser } from '@/lib/guards';
 import { formatEventDate } from '@/lib/format';
+import { isEmailConfigured } from '@/lib/email';
 import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = {
@@ -49,7 +50,9 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
   const upgraded = first(params.upgraded) === '1';
   const billingPending = first(params.billing) === 'pending';
   const resend = first(params.resend);
+  const mail = first(params.mail);
   const error = first(params.error);
+  const devMail = process.env.NODE_ENV !== 'production' && !isEmailConfigured();
 
   return (
     <div className="container-page py-10 sm:py-12">
@@ -98,6 +101,17 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
         </Notice>
       ) : null}
       {resend === 'sent' ? <Notice tone="success">New verification email sent.</Notice> : null}
+      {resend === 'dev' || mail === 'dev' ? (
+        <Notice tone="warning">
+          Email delivery is not configured here, so no message was sent. Use “Open link (dev)”
+          below to verify instantly.
+        </Notice>
+      ) : null}
+      {resend === 'failed' || mail === 'failed' ? (
+        <Notice tone="danger">
+          We could not send that email. Check the Resend API key and sender domain, then try again.
+        </Notice>
+      ) : null}
       {resend === 'rate_limited' ? (
         <Notice tone="warning">Too many requests. Wait a few minutes and try again.</Notice>
       ) : null}
@@ -117,6 +131,13 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
               <MailCheck className="size-3.5" /> Resend link
             </Button>
           </form>
+          {devMail ? (
+            <form action={devVerificationLinkAction}>
+              <Button variant="outline" size="sm" type="submit">
+                Open link (dev)
+              </Button>
+            </form>
+          ) : null}
         </div>
       ) : null}
 

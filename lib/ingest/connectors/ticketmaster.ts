@@ -114,7 +114,7 @@ function normalizeEvent(
     venue: {
       name: cleanText(venue?.name, 120) || 'Venue to be announced',
       addressLine: cleanText(venue?.address?.line1, 200) || cleanText(venue?.name, 200),
-      city: cleanText(venue?.city?.name, 80) || config.city || 'Portland',
+      city: cleanText(venue?.city?.name, 80) || config.city || '',
       region: cleanText(venue?.state?.stateCode, 40) || config.region || '',
       postalCode: cleanText(venue?.postalCode, 20),
       lat: Number.isFinite(lat) && lat >= -90 && lat <= 90 ? lat : config.lat,

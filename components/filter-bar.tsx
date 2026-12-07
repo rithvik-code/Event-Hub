@@ -59,19 +59,21 @@ export function FilterBar({
           <label htmlFor="filter-city" className="sr-only">
             City
           </label>
-          <select
+          <input
             id="filter-city"
             name="city"
+            type="text"
+            list="filter-city-options"
             defaultValue={current.city}
-            className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm focus-visible:border-ring"
-          >
-            <option value="">All neighborhoods</option>
+            maxLength={80}
+            placeholder="Any city"
+            className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm placeholder:text-muted-foreground focus-visible:border-ring"
+          />
+          <datalist id="filter-city-options">
             {cities.map((city) => (
-              <option key={city} value={city}>
-                {city}
-              </option>
+              <option key={city} value={city} />
             ))}
-          </select>
+          </datalist>
         </div>
 
         <div>

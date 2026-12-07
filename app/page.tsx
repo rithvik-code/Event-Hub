@@ -38,7 +38,7 @@ export default async function HomePage() {
           <div className="animate-fade-up">
             <Badge variant="outline" className="gap-1.5 bg-background/70 px-3 py-1 text-xs backdrop-blur">
               <Sparkles className="size-3.5 text-accent" />
-              Portland’s community calendar · free to browse
+              Community events everywhere · free to browse
             </Badge>
             <h1 className="mt-5 max-w-2xl text-balance text-[2.65rem] leading-[1.04] sm:text-6xl lg:text-[4.15rem]">
               Find your next
