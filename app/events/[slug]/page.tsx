@@ -283,6 +283,24 @@ export default async function EventDetailPage({ params }: { params: Params }) {
               About this event
             </h2>
             <div className="prose-event mt-3">{event.description}</div>
+            {event.sourceName ? (
+              <p className="mt-3 text-xs text-muted-foreground">
+                Listing source:{' '}
+                {event.sourceUrl ? (
+                  <a
+                    href={event.sourceUrl}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="font-medium text-primary hover:underline"
+                  >
+                    {event.sourceName}
+                  </a>
+                ) : (
+                  event.sourceName
+                )}
+                . Always confirm details with the organizer.
+              </p>
+            ) : null}
           </section>
 
           <section aria-labelledby="venue-heading" className="rounded-2xl border bg-card p-5 shadow-soft">

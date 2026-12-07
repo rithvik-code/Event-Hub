@@ -30,13 +30,26 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
     category: first(params.category) ?? '',
     city: first(params.city) ?? '',
     when: first(params.when) ?? 'all',
+    lat: first(params.lat) ?? '',
+    lng: first(params.lng) ?? '',
+    radius: first(params.radius) ?? '',
     page: first(params.page) ?? 1,
     pageSize: first(params.pageSize) ?? 12,
   });
 
   const filters = parsed.success
     ? parsed.data
-    : { q: '', category: '', city: '', when: 'all' as const, page: 1, pageSize: 12 };
+    : {
+        q: '',
+        category: '',
+        city: '',
+        when: 'all' as const,
+        lat: undefined,
+        lng: undefined,
+        radius: 25,
+        page: 1,
+        pageSize: 12,
+      };
 
   const { user, entitlement } = await getViewer();
   const isPremium = Boolean(entitlement?.isPremium);
@@ -48,9 +61,12 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
   ]);
   const devBilling = isDevBillingEnabled();
 
-  const heading = filters.category
-    ? (categories.find((category) => category.slug === filters.category)?.name ?? 'Events')
-    : 'All events';
+  const nearby = typeof filters.lat === 'number' && typeof filters.lng === 'number';
+  const heading = nearby
+    ? `Events within ${filters.radius} miles`
+    : filters.category
+      ? (categories.find((category) => category.slug === filters.category)?.name ?? 'Events')
+      : 'All events';
 
   return (
     <div className="container-page py-10 sm:py-12">
@@ -61,7 +77,8 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
           <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
             {result.total} {result.total === 1 ? 'event' : 'events'} coming up
             {filters.q ? ` matching “${filters.q}”` : ''}
-            {filters.city ? ` in ${filters.city}` : ''}. Browsing is always free.
+            {filters.city ? ` in ${filters.city}` : ''}
+            {nearby ? ` within ${filters.radius} miles of you` : ''}. Browsing is always free.
           </p>
         </div>
         <Link href="/calendar" className={cn(buttonVariants({ variant: 'outline' }), 'gap-2 self-start')}>
@@ -78,6 +95,9 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
             category: filters.category,
             city: filters.city,
             when: filters.when,
+            lat: filters.lat,
+            lng: filters.lng,
+            radius: filters.radius,
           }}
         />
       </div>
@@ -126,6 +146,9 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
               category: filters.category || undefined,
               city: filters.city || undefined,
               when: filters.when !== 'all' ? filters.when : undefined,
+              lat: nearby ? String(filters.lat) : undefined,
+              lng: nearby ? String(filters.lng) : undefined,
+              radius: nearby ? String(filters.radius) : undefined,
             }}
           />
         </>

@@ -81,26 +81,120 @@ export const manualPaymentApproveSchema = z.object({
   paymentId: z.string().cuid(),
 });
 
-export const eventQuerySchema = z.object({
-  q: z.string().trim().max(100).optional().default(''),
-  category: z
-    .string()
-    .trim()
-    .max(40)
-    .regex(/^[a-z0-9-]*$/, 'Invalid category')
-    .optional()
-    .default(''),
-  city: z
-    .string()
-    .trim()
-    .max(80)
-    .regex(/^[a-zA-Z .'-]*$/, 'Invalid city')
-    .optional()
-    .default(''),
-  when: z.enum(['all', 'today', 'weekend', 'week', 'month']).optional().default('all'),
-  page: z.coerce.number().int().min(1).max(500).optional().default(1),
-  pageSize: z.coerce.number().int().min(1).max(24).optional().default(12),
-});
+const optionalCoordinate = (min: number, max: number) =>
+  z.preprocess(
+    (value) => (value === '' || value === null || value === undefined ? undefined : value),
+    z.coerce
+      .number()
+      .min(min, 'Coordinate is out of range')
+      .max(max, 'Coordinate is out of range')
+      .optional(),
+  );
+
+export const eventQuerySchema = z
+  .object({
+    q: z.string().trim().max(100).optional().default(''),
+    category: z
+      .string()
+      .trim()
+      .max(40)
+      .regex(/^[a-z0-9-]*$/, 'Invalid category')
+      .optional()
+      .default(''),
+    city: z
+      .string()
+      .trim()
+      .max(80)
+      .regex(/^[a-zA-Z .'-]*$/, 'Invalid city')
+      .optional()
+      .default(''),
+    when: z.enum(['all', 'today', 'weekend', 'week', 'month']).optional().default('all'),
+    lat: optionalCoordinate(-90, 90),
+    lng: optionalCoordinate(-180, 180),
+    radius: z.preprocess(
+      (value) => (value === '' || value === null || value === undefined ? undefined : value),
+      z.coerce.number().int().min(1).max(100).optional().default(25),
+    ),
+    page: z.coerce.number().int().min(1).max(500).optional().default(1),
+    pageSize: z.coerce.number().int().min(1).max(24).optional().default(12),
+  })
+  .superRefine((value, ctx) => {
+    if ((value.lat === undefined) !== (value.lng === undefined)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Provide both lat and lng, or neither',
+        path: ['lat'],
+      });
+    }
+  });
+
+export const EVENT_SOURCE_KINDS = ['TICKETMASTER', 'SEATGEEK', 'EVENTBRITE', 'ICS'] as const;
+
+export const INGEST_CATEGORIES = [
+  'music',
+  'tech',
+  'wellness',
+  'food',
+  'arts',
+  'community',
+] as const;
+
+export const eventSourceSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Give the source a name').max(80),
+    kind: z.enum(EVENT_SOURCE_KINDS),
+    city: z.string().trim().max(80).optional().default(''),
+    region: z.string().trim().max(40).optional().default(''),
+    lat: optionalCoordinate(-90, 90),
+    lng: optionalCoordinate(-180, 180),
+    radius: z.preprocess(
+      (value) => (value === '' || value === null || value === undefined ? undefined : value),
+      z.coerce.number().int().min(1).max(100).optional().default(25),
+    ),
+    keyword: z.string().trim().max(80).optional().default(''),
+    feedUrl: z.string().trim().max(500).optional().default(''),
+    category: z.enum(INGEST_CATEGORIES).optional().default('community'),
+  })
+  .superRefine((value, ctx) => {
+    if (value.kind === 'ICS') {
+      if (!value.feedUrl) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'An ICS source needs a feed URL',
+          path: ['feedUrl'],
+        });
+      } else if (!/^https:\/\//i.test(value.feedUrl)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Feed URLs must use HTTPS',
+          path: ['feedUrl'],
+        });
+      }
+      if (!value.city) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'An ICS source needs a city for its venues',
+          path: ['city'],
+        });
+      }
+      if ((value.lat === undefined) !== (value.lng === undefined)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Provide both lat and lng, or neither',
+          path: ['lat'],
+        });
+      }
+      return;
+    }
+
+    if (value.lat === undefined || value.lng === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Add the latitude and longitude to search around',
+        path: ['lat'],
+      });
+    }
+  });
 
 export const calendarQuerySchema = z.object({
   month: z

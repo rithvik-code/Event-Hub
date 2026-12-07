@@ -6,6 +6,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { SaveButton } from '@/components/save-button';
 import { VipBadge } from '@/components/subscription-badge';
 import { formatEventDate, formatEventTime } from '@/lib/format';
+import { formatDistanceMiles } from '@/lib/geo';
 import { cn } from '@/lib/utils';
 import type { EventCardData } from '@/lib/events';
 
@@ -80,6 +81,11 @@ export function EventCard({
             <MapPin className="size-3.5" />
             {event.venue.city}
           </span>
+          {typeof event.distanceMiles === 'number' ? (
+            <span className="rounded-full bg-primary-soft px-2 py-0.5 text-[10px] font-semibold text-primary">
+              {formatDistanceMiles(event.distanceMiles)} away
+            </span>
+          ) : null}
         </div>
 
         <h3 className="mt-2 text-[17px] font-semibold leading-snug tracking-[-0.015em]">
@@ -88,6 +94,9 @@ export function EventCard({
           </Link>
         </h3>
         <p className="mt-1.5 line-clamp-2 text-sm leading-6 text-muted-foreground">{event.summary}</p>
+        {event.sourceName ? (
+          <p className="mt-1.5 text-[11px] text-muted-foreground/80">Listed via {event.sourceName}</p>
+        ) : null}
 
         <div className="mt-auto flex items-center justify-between gap-3 border-t pt-3.5">
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">

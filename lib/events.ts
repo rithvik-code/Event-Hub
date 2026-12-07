@@ -4,6 +4,13 @@ import { addDays } from 'date-fns';
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 import { prisma } from '@/lib/db';
 import { DEFAULT_TIMEZONE } from '@/lib/format';
+import {
+  boundingBox,
+  clampRadius,
+  DEFAULT_RADIUS_MILES,
+  haversineMiles,
+  isValidCoordinates,
+} from '@/lib/geo';
 
 export type EventCardData = {
   id: string;
@@ -18,7 +25,10 @@ export type EventCardData = {
   goingCount: number;
   heroImageUrl: string | null;
   category: { name: string; slug: string; color: string };
-  venue: { name: string; city: string; region: string };
+  venue: { name: string; city: string; region: string; lat: number | null; lng: number | null };
+  sourceName: string | null;
+  /** Present only for "near me" searches. */
+  distanceMiles?: number | null;
 };
 
 const eventCardSelect = {
@@ -33,13 +43,14 @@ const eventCardSelect = {
   capacity: true,
   heroImageUrl: true,
   category: { select: { name: true, slug: true, color: true } },
-  venue: { select: { name: true, city: true, region: true } },
+  venue: { select: { name: true, city: true, region: true, lat: true, lng: true } },
+  source: { select: { name: true } },
   _count: { select: { rsrvs: { where: { status: 'GOING' as const } } } },
 } satisfies Prisma.EventSelect;
 
 type EventCardPayload = Prisma.EventGetPayload<{ select: typeof eventCardSelect }>;
 
-export function toEventCard(event: EventCardPayload): EventCardData {
+export function toEventCard(event: EventCardPayload, distanceMiles?: number): EventCardData {
   return {
     id: event.id,
     slug: event.slug,
@@ -54,17 +65,45 @@ export function toEventCard(event: EventCardPayload): EventCardData {
     heroImageUrl: event.heroImageUrl,
     category: event.category,
     venue: event.venue,
+    sourceName: event.source?.name ?? null,
+    distanceMiles,
   };
 }
 
-type ListFilters = {
+export type ListFilters = {
   q?: string;
   category?: string;
   city?: string;
   when?: 'all' | 'today' | 'weekend' | 'week' | 'month';
+  lat?: number;
+  lng?: number;
+  radius?: number;
   page?: number;
   pageSize?: number;
 };
+
+/** How many candidate rows a nearby search may inspect before paginating. */
+const NEARBY_SCAN_LIMIT = 1_000;
+
+function venueFilter(filters: ListFilters): Prisma.VenueWhereInput | undefined {
+  const venue: Prisma.VenueWhereInput = {};
+
+  if (filters.city) {
+    venue.city = { equals: filters.city, mode: 'insensitive' };
+  }
+
+  if (isValidCoordinates(filters.lat, filters.lng)) {
+    const box = boundingBox(
+      { lat: filters.lat as number, lng: filters.lng as number },
+      filters.radius ?? DEFAULT_RADIUS_MILES,
+    );
+    venue.lat = { gte: box.minLat, lte: box.maxLat };
+    // A box that crosses the antimeridian needs an OR across two ranges.
+    venue.OR = box.lngRanges.map((range) => ({ lng: { gte: range.min, lte: range.max } }));
+  }
+
+  return Object.keys(venue).length > 0 ? venue : undefined;
+}
 
 function weekendWindow(now: Date) {
   const weekday = Number(formatInTimeZone(now, DEFAULT_TIMEZONE, 'i')); // 1 = Monday … 7 = Sunday
@@ -99,7 +138,9 @@ export function publicEventWhere(premium: boolean, filters: ListFilters = {}): P
   }
 
   if (filters.category) where.category = { is: { slug: filters.category } };
-  if (filters.city) where.venue = { is: { city: { equals: filters.city, mode: 'insensitive' } } };
+
+  const venue = venueFilter(filters);
+  if (venue) where.venue = { is: venue };
 
   const when = filters.when ?? 'all';
   if (when === 'today') {
@@ -126,20 +167,62 @@ export async function listEvents(premium: boolean, filters: ListFilters = {}) {
   const page = Math.min(Math.max(filters.page ?? 1, 1), 500);
   const pageSize = Math.min(Math.max(filters.pageSize ?? 12, 1), 24);
   const where = publicEventWhere(premium, filters);
+  const nearby = isValidCoordinates(filters.lat, filters.lng);
 
-  const [rows, total] = await Promise.all([
-    prisma.event.findMany({
-      where,
-      select: eventCardSelect,
-      orderBy: { startAt: 'asc' },
-      skip: (page - 1) * pageSize,
-      take: pageSize,
-    }),
-    prisma.event.count({ where }),
-  ]);
+  if (!nearby) {
+    const [rows, total] = await Promise.all([
+      prisma.event.findMany({
+        where,
+        select: eventCardSelect,
+        orderBy: { startAt: 'asc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      prisma.event.count({ where }),
+    ]);
+
+    return {
+      events: rows.map((row) => toEventCard(row)),
+      total,
+      page,
+      pageSize,
+      totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    };
+  }
+
+  // Nearby search: the bounding box narrows the candidate set in Postgres, then
+  // exact haversine distance filters and orders the rows. This keeps distance
+  // ordering correct (which SQL LIMIT/OFFSET cannot do without PostGIS).
+  const center = { lat: filters.lat as number, lng: filters.lng as number };
+  const radius = clampRadius(filters.radius);
+  const rows = await prisma.event.findMany({
+    where,
+    select: eventCardSelect,
+    orderBy: { startAt: 'asc' },
+    take: NEARBY_SCAN_LIMIT,
+  });
+
+  const ranked = rows
+    .map((row) => {
+      const venue = row.venue;
+      if (venue.lat === null || venue.lng === null) return null;
+      const distanceMiles = haversineMiles(center, { lat: venue.lat, lng: venue.lng });
+      return { row, distanceMiles };
+    })
+    .filter(
+      (item): item is { row: (typeof rows)[number]; distanceMiles: number } =>
+        item !== null && item.distanceMiles <= radius,
+    )
+    .sort(
+      (a, b) =>
+        a.distanceMiles - b.distanceMiles || a.row.startAt.getTime() - b.row.startAt.getTime(),
+    );
+
+  const total = ranked.length;
+  const start = (page - 1) * pageSize;
 
   return {
-    events: rows.map(toEventCard),
+    events: ranked.slice(start, start + pageSize).map(({ row, distanceMiles }) => toEventCard(row, distanceMiles)),
     total,
     page,
     pageSize,
@@ -188,6 +271,7 @@ const detailSelect = {
   description: true,
   createdAt: true,
   categoryId: true,
+  sourceUrl: true,
   venue: {
     select: {
       name: true,
@@ -212,6 +296,7 @@ export type PublicEventDetail = {
     description: string;
     createdAt: string;
     categoryId: string;
+    sourceUrl: string | null;
     venueDetail: {
       addressLine: string;
       postalCode: string;
@@ -285,6 +370,7 @@ export async function getEventDetail(
       description: event.description,
       createdAt: event.createdAt.toISOString(),
       categoryId: event.categoryId,
+      sourceUrl: event.sourceUrl,
       venueDetail: {
         addressLine: event.venue.addressLine,
         postalCode: event.venue.postalCode,

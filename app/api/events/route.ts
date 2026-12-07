@@ -23,6 +23,9 @@ export async function GET(request: Request) {
       category: url.searchParams.get('category') ?? '',
       city: url.searchParams.get('city') ?? '',
       when: url.searchParams.get('when') ?? 'all',
+      lat: url.searchParams.get('lat') ?? '',
+      lng: url.searchParams.get('lng') ?? '',
+      radius: url.searchParams.get('radius') ?? '',
       page: url.searchParams.get('page') ?? 1,
       pageSize: url.searchParams.get('pageSize') ?? 12,
     });

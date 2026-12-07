@@ -148,6 +148,53 @@ model Venue {
   events      Event[]
 
   @@index([city])
+  @@index([lat, lng])
+}
+
+enum EventSourceKind {
+  TICKETMASTER
+  SEATGEEK
+  ICS
+}
+
+model EventSource {
+  id           String          @id @default(cuid())
+  name         String
+  kind         EventSourceKind
+  config       Json
+  enabled      Boolean         @default(true)
+  lastSyncedAt DateTime?
+  lastError    String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  events       Event[]
+  runs         IngestRun[]
+
+  @@index([enabled])
+}
+
+enum IngestStatus {
+  RUNNING
+  SUCCESS
+  PARTIAL
+  FAILED
+}
+
+model IngestRun {
+  id         String       @id @default(cuid())
+  sourceId   String
+  status     IngestStatus @default(RUNNING)
+  startedAt  DateTime     @default(now())
+  finishedAt DateTime?
+  fetched    Int          @default(0)
+  created    Int          @default(0)
+  updated    Int          @default(0)
+  skipped    Int          @default(0)
+  error      String?
+  source     EventSource  @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@index([sourceId, startedAt])
+  @@index([startedAt])
 }
 
 model Category {
@@ -173,20 +220,27 @@ model Event {
   isPublished  Boolean   @default(false)
   capacity     Int?
   heroImageUrl String?
+  sourceId     String?
+  externalId   String?
+  sourceUrl    String?
+  ingestedAt   DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  venue     Venue      @relation(fields: [venueId], references: [id])
-  category  Category   @relation(fields: [categoryId], references: [id])
+  venue     Venue        @relation(fields: [venueId], references: [id])
+  category  Category     @relation(fields: [categoryId], references: [id])
+  source    EventSource? @relation(fields: [sourceId], references: [id], onDelete: SetNull)
   rsrvs     Rsvp[]
   reminders Reminder[]
   savedBy   SavedEvent[]
 
+  @@unique([sourceId, externalId])
   @@index([startAt])
   @@index([isPublished, startAt])
   @@index([isVip, startAt])
   @@index([categoryId])
   @@index([venueId])
+  @@index([sourceId])
 }
 
 model Rsvp {

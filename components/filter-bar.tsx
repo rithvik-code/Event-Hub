@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Filter, Search, SlidersHorizontal, X } from 'lucide-react';
+import { LocationSearch } from '@/components/location-search';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -18,9 +19,23 @@ export function FilterBar({
 }: {
   categories: Array<{ id: string; name: string; slug: string; color: string }>;
   cities: string[];
-  current: { q: string; category: string; city: string; when: string };
+  current: {
+    q: string;
+    category: string;
+    city: string;
+    when: string;
+    lat?: number;
+    lng?: number;
+    radius: number;
+  };
 }) {
-  const hasFilters = Boolean(current.q || current.category || current.city || current.when !== 'all');
+  const hasFilters = Boolean(
+    current.q ||
+      current.category ||
+      current.city ||
+      current.when !== 'all' ||
+      (typeof current.lat === 'number' && typeof current.lng === 'number'),
+  );
 
   return (
     <div className="rounded-2xl border bg-card p-4 shadow-soft sm:p-5">
@@ -82,7 +97,18 @@ export function FilterBar({
         </Button>
 
         {current.category ? <input type="hidden" name="category" value={current.category} /> : null}
+        {typeof current.lat === 'number' && typeof current.lng === 'number' ? (
+          <>
+            <input type="hidden" name="lat" value={current.lat} />
+            <input type="hidden" name="lng" value={current.lng} />
+            <input type="hidden" name="radius" value={current.radius} />
+          </>
+        ) : null}
       </form>
+
+      <div className="mt-3">
+        <LocationSearch filters={current} />
+      </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-4">
         <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
@@ -127,12 +153,25 @@ export function FilterBar({
   );
 }
 
-function buildHref(filters: { q: string; category: string; city: string; when: string }) {
+function buildHref(filters: {
+  q: string;
+  category: string;
+  city: string;
+  when: string;
+  lat?: number;
+  lng?: number;
+  radius: number;
+}) {
   const params = new URLSearchParams();
   if (filters.q) params.set('q', filters.q);
   if (filters.category) params.set('category', filters.category);
   if (filters.city) params.set('city', filters.city);
   if (filters.when && filters.when !== 'all') params.set('when', filters.when);
+  if (typeof filters.lat === 'number' && typeof filters.lng === 'number') {
+    params.set('lat', String(filters.lat));
+    params.set('lng', String(filters.lng));
+    params.set('radius', String(filters.radius));
+  }
   const query = params.toString();
   return query ? `/events?${query}` : '/events';
 }
