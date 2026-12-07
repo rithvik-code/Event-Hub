@@ -1,0 +1,7 @@
+# Never upload local secrets to Vercel builds.
+.env
+.env.local
+.env.*.local
+
+# Neon CLI local context
+.neon

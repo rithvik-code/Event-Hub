@@ -33,3 +33,5 @@ yarn-error.log*
 .tmp/
 dev.log
 legacy/
+
+.vercel
