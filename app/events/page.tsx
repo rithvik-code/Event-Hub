@@ -3,18 +3,21 @@ import Link from 'next/link';
 import { ArrowRight, CalendarSearch, Lock, Sparkles, Star } from 'lucide-react';
 import { EventCard } from '@/components/event-card';
 import { FilterBar } from '@/components/filter-bar';
+import { LocationPicker } from '@/components/location-picker';
 import { Pagination } from '@/components/pagination';
 import { EmptyState } from '@/components/empty-state';
 import { buttonVariants } from '@/components/ui/button';
 import { eventQuerySchema } from '@/lib/validation';
-import { getCategories, getCities, getVipEventCount, listEvents } from '@/lib/events';
+import { getCategories, getVipEventCount, listEvents, type EventCardData } from '@/lib/events';
+import { getCitySummaries, getViewerLocation } from '@/lib/location-server';
 import { getViewer } from '@/lib/guards';
 import { isDevBillingEnabled } from '@/lib/env';
+import { dateKey, dayHeading } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = {
   title: 'Browse local events',
-  description: 'Search community events by category, date, and neighborhood. Free to browse.',
+  description: 'Search community events by city, category, and date. Free to browse.',
 };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -23,12 +26,38 @@ function first(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
 }
 
+function groupByDay(events: EventCardData[]) {
+  const groups: Array<{ key: string; label: string; events: EventCardData[] }> = [];
+  for (const event of events) {
+    const key = dateKey(event.startAt, event.timezone);
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) {
+      last.events.push(event);
+    } else {
+      groups.push({ key, label: dayHeading(event.startAt, event.timezone), events: [event] });
+    }
+  }
+  return groups;
+}
+
 export default async function EventsPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
+  const explicitCity = first(params.city);
+  const [location, citySummaries] = await Promise.all([getViewerLocation(), getCitySummaries()]);
+
+  // `city=all` is an explicit escape hatch; otherwise fall back to the saved
+  // location so the app is always scoped to the visitor's city.
+  const resolvedCity =
+    explicitCity === 'all'
+      ? ''
+      : explicitCity && explicitCity.trim()
+        ? explicitCity.trim()
+        : (location?.city ?? '');
+
   const parsed = eventQuerySchema.safeParse({
     q: first(params.q) ?? '',
     category: first(params.category) ?? '',
-    city: first(params.city) ?? '',
+    city: resolvedCity,
     when: first(params.when) ?? 'all',
     lat: first(params.lat) ?? '',
     lng: first(params.lng) ?? '',
@@ -42,7 +71,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
     : {
         q: '',
         category: '',
-        city: '',
+        city: resolvedCity,
         when: 'all' as const,
         lat: undefined,
         lng: undefined,
@@ -53,41 +82,51 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
 
   const { user, entitlement } = await getViewer();
   const isPremium = Boolean(entitlement?.isPremium);
-  const [result, categories, cities, vipCount] = await Promise.all([
+  const [result, categories, vipCount] = await Promise.all([
     listEvents(isPremium, filters),
     getCategories(),
-    getCities(),
     isPremium ? Promise.resolve(0) : getVipEventCount(),
   ]);
   const devBilling = isDevBillingEnabled();
 
   const nearby = typeof filters.lat === 'number' && typeof filters.lng === 'number';
+  const categoryName = filters.category
+    ? categories.find((category) => category.slug === filters.category)?.name
+    : null;
   const heading = nearby
     ? `Events within ${filters.radius} miles`
-    : filters.category
-      ? (categories.find((category) => category.slug === filters.category)?.name ?? 'Events')
-      : 'All events';
+    : filters.city
+      ? `${categoryName ?? 'Events'} in ${filters.city}`
+      : (categoryName ?? 'All events');
 
-  // When a radius search comes back empty, offer the widest supported radius
-  // instead of dropping the visitor back into an unfiltered list.
+  const cityParam = explicitCity === 'all' ? 'all' : filters.city || undefined;
+  const groups = !nearby && filters.when === 'all' ? groupByDay(result.events) : null;
+
   const widerRadiusHref = nearby
     ? (() => {
-        const params = new URLSearchParams();
-        if (filters.q) params.set('q', filters.q);
-        if (filters.category) params.set('category', filters.category);
-        if (filters.when !== 'all') params.set('when', filters.when);
-        params.set('lat', String(filters.lat));
-        params.set('lng', String(filters.lng));
-        params.set('radius', '100');
-        return `/events?${params.toString()}`;
+        const next = new URLSearchParams();
+        if (filters.q) next.set('q', filters.q);
+        if (filters.category) next.set('category', filters.category);
+        if (filters.when !== 'all') next.set('when', filters.when);
+        next.set('lat', String(filters.lat));
+        next.set('lng', String(filters.lng));
+        next.set('radius', '100');
+        return `/events?${next.toString()}`;
       })()
-    : '/events';
+    : '/events?city=all';
 
   return (
-    <div className="container-page py-10 sm:py-12">
+    <div className="container-page py-8 sm:py-10">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Browse</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Browse</p>
+            <LocationPicker
+              location={location}
+              cities={citySummaries}
+              className="border bg-background"
+            />
+          </div>
           <h1 className="mt-2 text-3xl sm:text-4xl">{heading}</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
             {result.total} {result.total === 1 ? 'event' : 'events'} coming up
@@ -96,7 +135,10 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
             {nearby ? ` within ${filters.radius} miles of you` : ''}. Browsing is always free.
           </p>
         </div>
-        <Link href="/calendar" className={cn(buttonVariants({ variant: 'outline' }), 'gap-2 self-start')}>
+        <Link
+          href="/calendar"
+          className={cn(buttonVariants({ variant: 'outline' }), 'gap-2 self-start')}
+        >
           <CalendarSearch className="size-4" /> Calendar view
         </Link>
       </div>
@@ -104,7 +146,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
       <div className="mt-6">
         <FilterBar
           categories={categories}
-          cities={cities}
+          cities={citySummaries.map((summary) => summary.city)}
           current={{
             q: filters.q,
             category: filters.category,
@@ -125,14 +167,18 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
             </span>
             <div>
               <p className="text-sm font-semibold">
-                {vipCount} members-only {vipCount === 1 ? 'event is' : 'events are'} hidden from this view
+                {vipCount} members-only {vipCount === 1 ? 'event is' : 'events are'} hidden from this
+                view
               </p>
               <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
                 VIP events are filtered out for free accounts on the server. Premium unlocks them.
               </p>
             </div>
           </div>
-          <Link href="/pricing?locked=vip" className={cn(buttonVariants({ size: 'sm', variant: 'vip' }), 'shrink-0 gap-1.5')}>
+          <Link
+            href="/pricing?locked=vip"
+            className={cn(buttonVariants({ size: 'sm', variant: 'vip' }), 'shrink-0 gap-1.5')}
+          >
             <Lock className="size-3.5" /> Unlock VIP
           </Link>
         </div>
@@ -140,18 +186,47 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
 
       {result.events.length > 0 ? (
         <>
-          <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {result.events.map((event) => (
-              <EventCard
-                key={event.id}
-                event={event}
-                isPremium={isPremium}
-                isAuthenticated={Boolean(user)}
-                isVerified={Boolean(user?.emailVerifiedAt)}
-                devBilling={devBilling}
-              />
-            ))}
-          </div>
+          {groups ? (
+            <div className="mt-7 space-y-8">
+              {groups.map((group) => (
+                <section key={group.key} aria-label={group.label}>
+                  <div className="mb-3 flex items-center gap-3">
+                    <h2 className="text-lg font-semibold">{group.label}</h2>
+                    <span className="text-xs text-muted-foreground">
+                      {group.events.length} {group.events.length === 1 ? 'event' : 'events'}
+                    </span>
+                    <span className="h-px flex-1 bg-border" aria-hidden />
+                  </div>
+                  <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                    {group.events.map((event) => (
+                      <EventCard
+                        key={event.id}
+                        event={event}
+                        isPremium={isPremium}
+                        isAuthenticated={Boolean(user)}
+                        isVerified={Boolean(user?.emailVerifiedAt)}
+                        devBilling={devBilling}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </div>
+          ) : (
+            <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {result.events.map((event) => (
+                <EventCard
+                  key={event.id}
+                  event={event}
+                  isPremium={isPremium}
+                  isAuthenticated={Boolean(user)}
+                  isVerified={Boolean(user?.emailVerifiedAt)}
+                  devBilling={devBilling}
+                />
+              ))}
+            </div>
+          )}
+
           <Pagination
             page={result.page}
             totalPages={result.totalPages}
@@ -159,7 +234,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
             searchParams={{
               q: filters.q || undefined,
               category: filters.category || undefined,
-              city: filters.city || undefined,
+              city: cityParam,
               when: filters.when !== 'all' ? filters.when : undefined,
               lat: nearby ? String(filters.lat) : undefined,
               lng: nearby ? String(filters.lng) : undefined,
@@ -171,13 +246,23 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
         <div className="mt-6">
           <EmptyState
             icon={<CalendarSearch className="size-6" />}
-            title={nearby ? `No events within ${filters.radius} miles` : 'No events match those filters'}
+            title={
+              nearby
+                ? `No events within ${filters.radius} miles`
+                : filters.city
+                  ? `No events in ${filters.city} yet`
+                  : 'No events match those filters'
+            }
             description={
               nearby
                 ? 'Try a wider radius or a different area. Coverage grows as new event sources are connected.'
-                : 'Try a broader date range, a different category, or clear the search. New events are added every week.'
+                : filters.city
+                  ? 'We only list events we can place in a city. Try another city, or browse everything while coverage grows.'
+                  : 'Try a broader date range, a different category, or clear the search. New events are added every week.'
             }
-            actionLabel={nearby ? 'Search 100 miles' : 'Clear filters'}
+            actionLabel={
+              nearby ? 'Search 100 miles' : filters.city ? 'Browse all cities' : 'Clear filters'
+            }
             actionHref={widerRadiusHref}
           />
           {!isPremium ? (
@@ -191,7 +276,10 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
                   this season.
                 </p>
               </div>
-              <Link href="/pricing?locked=vip" className={cn(buttonVariants({ size: 'sm' }), 'gap-1.5')}>
+              <Link
+                href="/pricing?locked=vip"
+                className={cn(buttonVariants({ size: 'sm' }), 'gap-1.5')}
+              >
                 See Premium <ArrowRight className="size-3.5" />
               </Link>
             </div>

@@ -110,6 +110,7 @@ export const RATE_LIMITS = {
   upiReviewIp: { limit: 60, windowSeconds: 60 },
   exportUser: { limit: 3, windowSeconds: 60 * 60 },
   searchIp: { limit: 60, windowSeconds: 60 },
+  locationSearchIp: { limit: 40, windowSeconds: 60 },
   webhookIp: { limit: 120, windowSeconds: 60 },
   adminMutation: { limit: 30, windowSeconds: 60 },
   sourceSyncUser: { limit: 6, windowSeconds: 10 * 60 },

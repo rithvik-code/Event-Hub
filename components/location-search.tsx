@@ -23,7 +23,9 @@ function buildHref(filters: Filters, coords?: { lat: number; lng: number }, radi
   const params = new URLSearchParams();
   if (filters.q) params.set('q', filters.q);
   if (filters.category) params.set('category', filters.category);
-  if (filters.city) params.set('city', filters.city);
+  // A radius search is centered on the device, so it must not also be pinned to
+  // a saved city (which would AND the two filters together and hide results).
+  if (filters.city && !coords) params.set('city', filters.city);
   if (filters.when && filters.when !== 'all') params.set('when', filters.when);
 
   if (coords) {

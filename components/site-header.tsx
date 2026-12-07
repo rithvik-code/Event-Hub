@@ -30,7 +30,9 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Badge } from '@/components/ui/badge';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { LocationPicker } from '@/components/location-picker';
 import { logoutAction } from '@/app/actions/auth';
+import type { CitySummary, ViewerLocation } from '@/lib/location';
 import { cn } from '@/lib/utils';
 
 type HeaderUser = {
@@ -56,7 +58,17 @@ function initials(name: string | null, email: string) {
     .join('');
 }
 
-export function SiteHeader({ user, isPremium }: { user: HeaderUser | null; isPremium: boolean }) {
+export function SiteHeader({
+  user,
+  isPremium,
+  location,
+  cities,
+}: {
+  user: HeaderUser | null;
+  isPremium: boolean;
+  location: ViewerLocation | null;
+  cities: CitySummary[];
+}) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -76,17 +88,27 @@ export function SiteHeader({ user, isPremium }: { user: HeaderUser | null; isPre
   return (
     <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur-xl">
       <div className="container-page flex h-16 items-center justify-between gap-3">
-        <Link href="/" className="flex items-center gap-2.5 rounded-lg" aria-label="Local-Event Hub home">
-          <span className="relative flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-            <Compass className="size-5" strokeWidth={2.2} />
-            <span className="absolute -right-1 -top-1 size-2.5 rounded-full border-2 border-background bg-accent" />
-          </span>
-          <span className="text-[17px] font-semibold tracking-[-0.03em]">
-            Local-Event <span className="text-primary">Hub</span>
-          </span>
-        </Link>
+        <div className="flex min-w-0 items-center gap-1">
+          <Link
+            href="/"
+            className="flex shrink-0 items-center gap-2.5 rounded-lg"
+            aria-label="Local-Event Hub home"
+          >
+            <span className="relative flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+              <Compass className="size-5" strokeWidth={2.2} />
+              <span className="absolute -right-1 -top-1 size-2.5 rounded-full border-2 border-background bg-accent" />
+            </span>
+            <span className="hidden text-[17px] font-semibold tracking-[-0.03em] sm:inline">
+              Local-Event <span className="text-primary">Hub</span>
+            </span>
+          </Link>
+          <span className="mx-1 hidden h-5 w-px bg-border sm:block" aria-hidden />
+          <div className="hidden min-w-0 sm:block">
+            <LocationPicker location={location} cities={cities} />
+          </div>
+        </div>
 
-        <nav className="hidden items-center gap-1 md:flex" aria-label="Main navigation">
+        <nav className="hidden items-center gap-1 lg:flex" aria-label="Main navigation">
           {publicLinks.map((link) => {
             const active = pathname === link.href || pathname.startsWith(`${link.href}/`);
             return (
@@ -117,7 +139,7 @@ export function SiteHeader({ user, isPremium }: { user: HeaderUser | null; isPre
         </nav>
 
         <div className="flex items-center gap-1.5">
-          <div className="hidden sm:block">
+          <div className="hidden md:block">
             <ThemeToggle />
           </div>
 
@@ -225,7 +247,7 @@ export function SiteHeader({ user, isPremium }: { user: HeaderUser | null; isPre
           <Button
             variant="ghost"
             size="icon"
-            className="md:hidden"
+            className="lg:hidden"
             aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
             aria-expanded={mobileOpen}
             onClick={() => setMobileOpen((open) => !open)}
@@ -236,7 +258,11 @@ export function SiteHeader({ user, isPremium }: { user: HeaderUser | null; isPre
       </div>
 
       {mobileOpen ? (
-        <div className="fixed inset-x-0 top-16 z-50 max-h-[calc(100dvh-4rem)] overflow-y-auto border-t bg-background p-4 shadow-lift md:hidden">
+        <div className="fixed inset-x-0 top-16 z-50 max-h-[calc(100dvh-4rem)] overflow-y-auto border-t bg-background p-4 shadow-lift lg:hidden">
+          <div className="mb-3 flex items-center justify-between rounded-xl bg-secondary/60 px-1.5 py-1">
+            <LocationPicker location={location} cities={cities} className="max-w-none" />
+            <span className="pr-2 text-[11px] font-medium text-muted-foreground">Your city</span>
+          </div>
           <nav className="flex flex-col gap-1" aria-label="Mobile navigation">
             {publicLinks.map((link) => (
               <Link

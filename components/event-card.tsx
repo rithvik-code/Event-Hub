@@ -131,6 +131,86 @@ export function EventCard({
   );
 }
 
+/**
+ * Compact card used inside horizontal rails on the home page. Deliberately
+ * light on detail: date, category, title, venue, time.
+ */
+export function EventCardCompact({
+  event,
+  isPremium,
+}: {
+  event: EventCardData;
+  isPremium: boolean;
+}) {
+  return (
+    <article className="group flex h-full flex-col overflow-hidden rounded-xl border bg-card shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lift">
+      <Link
+        href={`/events/${event.slug}`}
+        className="relative block aspect-[16/10] overflow-hidden bg-secondary"
+        tabIndex={-1}
+        aria-hidden="true"
+      >
+        {event.heroImageUrl ? (
+          <Image
+            src={event.heroImageUrl}
+            alt=""
+            fill
+            sizes="280px"
+            className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+          />
+        ) : (
+          <div
+            className="size-full"
+            style={{
+              background: `linear-gradient(135deg, ${event.category.color}33, ${event.category.color}99)`,
+            }}
+          />
+        )}
+        <span className="absolute left-2 top-2 rounded-md bg-black/65 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-white backdrop-blur">
+          {formatEventDate(event.startAt, event.timezone)}
+        </span>
+        {event.isVip ? (
+          <span className="absolute right-2 top-2 rounded-md bg-vip px-2 py-1 text-[10px] font-semibold text-vip-foreground">
+            VIP
+          </span>
+        ) : null}
+      </Link>
+
+      <div className="flex flex-1 flex-col p-3">
+        <p
+          className="text-[11px] font-semibold uppercase tracking-wide"
+          style={{ color: event.category.color }}
+        >
+          {event.category.name}
+        </p>
+        <h3 className="mt-1 line-clamp-2 text-sm font-semibold leading-snug">
+          <Link href={`/events/${event.slug}`} className="hover:text-primary">
+            {event.title}
+          </Link>
+        </h3>
+        <p className="mt-1.5 flex items-center gap-1 text-xs text-muted-foreground">
+          <MapPin className="size-3 shrink-0" />
+          <span className="truncate">{event.venue.name}</span>
+        </p>
+        <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+          <Clock3 className="size-3 shrink-0" />
+          <span className="truncate">
+            {formatEventTime(event.startAt, event.endAt, event.timezone)}
+            {typeof event.distanceMiles === 'number'
+              ? ` · ${formatDistanceMiles(event.distanceMiles)}`
+              : ''}
+          </span>
+        </p>
+        {!isPremium ? (
+          <p className="mt-auto pt-2 text-[11px] text-muted-foreground/80">
+            Free to browse · Premium to RSVP
+          </p>
+        ) : null}
+      </div>
+    </article>
+  );
+}
+
 export function EventRow({ event, isPremium }: { event: EventCardData; isPremium: boolean }) {
   return (
     <div className="group flex gap-3 rounded-xl border bg-card p-3 transition-colors hover:border-primary/30 hover:bg-primary-soft/30">

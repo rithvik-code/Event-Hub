@@ -108,7 +108,7 @@ export const eventQuerySchema = z
       .regex(/^[a-zA-Z .'-]*$/, 'Invalid city')
       .optional()
       .default(''),
-    when: z.enum(['all', 'today', 'weekend', 'week', 'month']).optional().default('all'),
+    when: z.enum(['all', 'today', 'tomorrow', 'weekend', 'week', 'month']).optional().default('all'),
     lat: optionalCoordinate(-90, 90),
     lng: optionalCoordinate(-180, 180),
     radius: z.preprocess(

@@ -69,6 +69,19 @@ DATABASE_URL="postgresql://localhub:localhub_dev_password@localhost:5433/localhu
 DIRECT_URL="postgresql://localhub:localhub_dev_password@localhost:5433/localhub?schema=public"
 ```
 
+If the dev server exits with `JavaScript heap out of memory` while compiling,
+raise Node's heap limit:
+
+```powershell
+$env:NODE_OPTIONS="--max-old-space-size=3072"
+npm run dev
+```
+
+Keeping the repository inside a OneDrive-synced folder also makes Next.js
+compiles much slower and increases memory pressure. Excluding `.next` from sync,
+or moving the project to a non-synced path, gives the best development
+experience.
+
 ### Useful scripts
 
 | Script | Purpose |
@@ -81,7 +94,8 @@ DIRECT_URL="postgresql://localhub:localhub_dev_password@localhost:5433/localhub?
 | `npm test` | Vitest unit + guard integration tests |
 | `npm run db:push` / `db:migrate` | Apply schema changes |
 | `npm run db:deploy` | Apply committed migrations (production) |
-| `npm run db:seed` | Seed demo data (idempotent) |
+| `npm run db:seed` | Seed demo data (idempotent, Portland showcase) |
+| `npm run db:seed:cities` | Add multi-city demo events + full category set (additive) |
 | `npm run db:studio` | Open Prisma Studio |
 | `npm run db:reset` | Drop, migrate, and reseed |
 
@@ -314,22 +328,38 @@ destination, so a UPI-only deployment is valid.
 
 ## Nearby discovery and event ingestion
 
-### “Near me”
+### Location and “near me”
 
-`/events` and the home page include a location control that asks the browser for
-a position (only after a click — geolocation is never requested on load). The
-coordinates are sent to the server for that one search, used to filter events,
-and **never stored**. Distance is computed with the haversine formula; a
-bounding-box pre-filter runs in PostgreSQL first so the exact-distance pass only
-touches a small candidate set. Radius options are 5/10/25/50 miles and the
-server clamps anything outside 1–100.
+The app is **city-first**. The header always shows a location control that can:
 
-Search is **not tied to a city**. Any coordinates work, and the city filter is a
-free-text field matched against event venues. What appears in a given area is
-determined by which sources are connected, not by code defaults: the seed data
-is Portland-only for demo purposes, and imported events are written with the
-venue city returned by the source. When a source omits a city, the event is
-skipped rather than mislabelled. See
+- ask the browser for a position (only after a click — geolocation is never
+  requested on load) and resolve it to the nearest covered city;
+- reverse-geocode the place with OpenStreetMap Nominatim when the device is
+  outside current coverage, so the UI can name it honestly;
+- search for any city by name (local cities first, then Nominatim);
+- pick from the cities that already have events.
+
+The chosen city is stored in an `httpOnly` cookie (`hub_location`) for 180 days,
+so the home rails, `/events`, and search are all scoped to it. Exact coordinates
+are used for distance ordering and are never written to the database or linked
+to the account. “All cities” (`/events?city=all`) is always one click away.
+
+When a device location falls outside coverage, the UI names the place, shows the
+nearest city with events, and offers a one-click jump instead of an empty list.
+
+Radius search is still available on `/events` (5/10/25/50 miles, server-clamped
+to 1–100). Distance uses the haversine formula with a bounding-box pre-filter in
+PostgreSQL.
+
+The home page sorts every upcoming event in the chosen city into category rails
+(concerts, comedy, hackathons, workshops, theatre, film, food, sports, and so
+on), with date tabs for today, tomorrow, this weekend, and the next 30 days.
+Imported events use the venue city returned by the source; when a source omits a
+city, the event is skipped rather than mislabelled.
+
+`npm run db:seed:cities` adds demo events across Bengaluru, Mumbai, New Delhi,
+Hyderabad, Pune, and Chennai, plus the full category set. It is additive and
+never deletes accounts, payments, or saved events. See
 [`docs/architecture.md`](docs/architecture.md) for the target multi-city,
 multi-source design.
 
@@ -445,9 +475,11 @@ Suggested manual acceptance checks:
    changes in `/account/billing`.
 7. Submit a UPI payment as the free user, approve it at `/admin/payments`, and
    confirm premium access appears without re-login.
-8. Click “Use my location” on `/events`, choose a radius, and confirm the result
-   count and distance badges update. Deny the permission once and confirm the
-   inline message explains how to recover.
+8. Open the location picker in the header, choose a city (or “Use my current
+   location”), and confirm the home rails, `/events`, and search are all scoped
+   to it. Pick a city with no coverage and confirm the nearest-city fallback.
+   Deny the geolocation permission once and confirm the inline message explains
+   how to recover.
 9. As an admin, add an ICS source whose host is in `ICS_ALLOWED_HOSTS`, sync it,
    and confirm imported events appear on `/events` with “Listed via …”.
    Temporarily use a host outside the allowlist and confirm the sync fails with a
@@ -474,7 +506,9 @@ Highlights:
 - Audit log for auth, billing, account deletion, and admin actions.
 - GDPR export (`/api/account/export`) and account deletion with cascading data
   removal.
-- Location coordinates are used only for the active search and are never stored.
+- The chosen **city** is kept in a first-party `httpOnly` cookie so browse pages
+  stay scoped; exact coordinates are used for distance ordering and are never
+  written to the database or linked to the account.
 - External feeds are sanitized and fetched only from allowlisted HTTPS hosts
   (SSRF protection).
 - No premium content is present in free HTML or JSON payloads.
@@ -503,10 +537,14 @@ lib/
   payments/             UPI plans, QR generation, manual approval rules
   ingest/               External connectors, ICS parser, SSRF/sanitization, sync runner
   geo.ts                Distance and bounding-box helpers
+  location.ts           City-first location types and cookie encoding
+  location-server.ts    Saved city, city summaries, Nominatim geocoding
+  categories.ts         Category order and browse copy
+  timezones.ts          City → IANA timezone for date filters
   auth.ts               Auth.js configuration
   db.ts env.ts validation.ts rate-limit.ts tokens.ts email.ts events.ts
 prisma/
-  schema.prisma seed.ts
+  schema.prisma seed.ts seed-cities.ts
   migrations/           Initial migration + lock file
 tests/                  Vitest suites
 legacy/                 Preserved Pages-Router prototype (excluded from build)

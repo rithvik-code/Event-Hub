@@ -8,6 +8,7 @@ import { SiteBanners } from '@/components/site-banners';
 import { UpgradeStickyCta } from '@/components/upgrade-sticky-cta';
 import { CookieConsent } from '@/components/cookie-consent';
 import { getViewer } from '@/lib/guards';
+import { getCitySummaries, getViewerLocation } from '@/lib/location-server';
 import { isDevBillingEnabled } from '@/lib/env';
 import { absoluteUrl } from '@/lib/utils';
 
@@ -61,6 +62,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const { user, entitlement } = await getViewer();
+  const [location, cities] = await Promise.all([getViewerLocation(), getCitySummaries()]);
   const devBilling = isDevBillingEnabled();
 
   return (
@@ -86,6 +88,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 : null
             }
             isPremium={Boolean(entitlement?.isPremium)}
+            location={location}
+            cities={cities}
           />
           <SiteBanners user={user} entitlement={entitlement} />
           <main id="main-content" className="min-h-[60vh]">

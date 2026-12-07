@@ -3,7 +3,9 @@ import { Prisma } from '@prisma/client';
 import { addDays } from 'date-fns';
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 import { prisma } from '@/lib/db';
+import { CATEGORY_ORDER } from '@/lib/categories';
 import { DEFAULT_TIMEZONE } from '@/lib/format';
+import { timezoneForCity } from '@/lib/timezones';
 import {
   boundingBox,
   clampRadius,
@@ -24,7 +26,7 @@ export type EventCardData = {
   capacity: number | null;
   goingCount: number;
   heroImageUrl: string | null;
-  category: { name: string; slug: string; color: string };
+  category: { id: string; name: string; slug: string; color: string };
   venue: { name: string; city: string; region: string; lat: number | null; lng: number | null };
   sourceName: string | null;
   /** Present only for "near me" searches. */
@@ -42,7 +44,7 @@ const eventCardSelect = {
   isVip: true,
   capacity: true,
   heroImageUrl: true,
-  category: { select: { name: true, slug: true, color: true } },
+  category: { select: { id: true, name: true, slug: true, color: true } },
   venue: { select: { name: true, city: true, region: true, lat: true, lng: true } },
   source: { select: { name: true } },
   _count: { select: { rsrvs: { where: { status: 'GOING' as const } } } },
@@ -74,12 +76,14 @@ export type ListFilters = {
   q?: string;
   category?: string;
   city?: string;
-  when?: 'all' | 'today' | 'weekend' | 'week' | 'month';
+  when?: 'all' | 'today' | 'tomorrow' | 'weekend' | 'week' | 'month';
   lat?: number;
   lng?: number;
   radius?: number;
   page?: number;
   pageSize?: number;
+  /** IANA timezone used to evaluate date filters. Derived from the city when omitted. */
+  timezone?: string;
 };
 
 /** How many candidate rows a nearby search may inspect before paginating. */
@@ -105,18 +109,21 @@ function venueFilter(filters: ListFilters): Prisma.VenueWhereInput | undefined {
   return Object.keys(venue).length > 0 ? venue : undefined;
 }
 
-function weekendWindow(now: Date) {
-  const weekday = Number(formatInTimeZone(now, DEFAULT_TIMEZONE, 'i')); // 1 = Monday … 7 = Sunday
-  let daysUntilFriday = (5 - weekday + 7) % 7;
-  if (weekday === 6 || weekday === 7) daysUntilFriday = 0;
-  const friday = addDays(now, daysUntilFriday);
-  const dateStr = formatInTimeZone(friday, DEFAULT_TIMEZONE, 'yyyy-MM-dd');
-  const start = fromZonedTime(`${dateStr} 17:00:00`, DEFAULT_TIMEZONE);
-  const end = fromZonedTime(
-    `${formatInTimeZone(addDays(friday, 3), DEFAULT_TIMEZONE, 'yyyy-MM-dd')} 03:00:00`,
-    DEFAULT_TIMEZONE,
-  );
+function weekendWindow(now: Date, timezone: string) {
+  const weekday = Number(formatInTimeZone(now, timezone, 'i')); // 1 = Monday … 7 = Sunday
+  // Days until the coming Saturday; Sunday still belongs to the current weekend.
+  const offset = weekday === 7 ? -1 : (6 - weekday + 7) % 7;
+  const saturday = addDays(now, offset);
+  const startDate = formatInTimeZone(saturday, timezone, 'yyyy-MM-dd');
+  const endDate = formatInTimeZone(addDays(saturday, 2), timezone, 'yyyy-MM-dd');
+  const start = fromZonedTime(`${startDate} 00:00:00`, timezone);
+  const end = fromZonedTime(`${endDate} 03:00:00`, timezone);
   return { start, end };
+}
+
+/** Date filters are evaluated in the viewer's city timezone, not the server's. */
+export function filterTimezone(filters: ListFilters = {}): string {
+  return filters.timezone ?? timezoneForCity(filters.city) ?? DEFAULT_TIMEZONE;
 }
 
 export function publicEventWhere(premium: boolean, filters: ListFilters = {}): Prisma.EventWhereInput {
@@ -143,14 +150,21 @@ export function publicEventWhere(premium: boolean, filters: ListFilters = {}): P
   if (venue) where.venue = { is: venue };
 
   const when = filters.when ?? 'all';
+  const timezone = filterTimezone(filters);
   if (when === 'today') {
-    const dateStr = formatInTimeZone(now, DEFAULT_TIMEZONE, 'yyyy-MM-dd');
+    const dateStr = formatInTimeZone(now, timezone, 'yyyy-MM-dd');
     where.startAt = {
-      gte: fromZonedTime(`${dateStr} 00:00:00`, DEFAULT_TIMEZONE),
-      lte: fromZonedTime(`${dateStr} 23:59:59`, DEFAULT_TIMEZONE),
+      gte: fromZonedTime(`${dateStr} 00:00:00`, timezone),
+      lte: fromZonedTime(`${dateStr} 23:59:59`, timezone),
+    };
+  } else if (when === 'tomorrow') {
+    const dateStr = formatInTimeZone(addDays(now, 1), timezone, 'yyyy-MM-dd');
+    where.startAt = {
+      gte: fromZonedTime(`${dateStr} 00:00:00`, timezone),
+      lte: fromZonedTime(`${dateStr} 23:59:59`, timezone),
     };
   } else if (when === 'weekend') {
-    const window = weekendWindow(now);
+    const window = weekendWindow(now, timezone);
     where.startAt = { gte: window.start, lte: window.end };
   } else if (when === 'week') {
     where.startAt = { gte: now, lte: addDays(now, 7) };
@@ -230,13 +244,9 @@ export async function listEvents(premium: boolean, filters: ListFilters = {}) {
   };
 }
 
-export async function getFeaturedEvents(premium: boolean, limit = 6) {
+export async function getFeaturedEvents(premium: boolean, limit = 6, city?: string) {
   const rows = await prisma.event.findMany({
-    where: {
-      isPublished: true,
-      ...(premium ? {} : { isVip: false }),
-      startAt: { gte: new Date() },
-    },
+    where: publicEventWhere(premium, city ? { city } : {}),
     select: eventCardSelect,
     orderBy: { startAt: 'asc' },
     take: limit,
@@ -244,8 +254,81 @@ export async function getFeaturedEvents(premium: boolean, limit = 6) {
   return rows.map(toEventCard);
 }
 
+/**
+ * Upcoming events grouped by category for one city. This is what powers the
+ * BookMyShow-style rails: every event is inspected and sorted into its form
+ * (concerts, comedy, hackathons, workshops, …).
+ */
+export type CategoryRail = {
+  category: { id: string; name: string; slug: string; color: string };
+  events: EventCardData[];
+  total: number;
+};
+
+export async function getCityRails(
+  premium: boolean,
+  city: string,
+  perCategory = 8,
+): Promise<CategoryRail[]> {
+  const rows = await prisma.event.findMany({
+    where: publicEventWhere(premium, { city }),
+    select: eventCardSelect,
+    orderBy: { startAt: 'asc' },
+    take: 600,
+  });
+
+  const grouped = new Map<string, CategoryRail>();
+
+  for (const row of rows) {
+    const existing = grouped.get(row.category.slug);
+    if (existing) {
+      existing.total += 1;
+      if (existing.events.length < perCategory) existing.events.push(toEventCard(row));
+    } else {
+      grouped.set(row.category.slug, {
+        category: row.category,
+        events: [toEventCard(row)],
+        total: 1,
+      });
+    }
+  }
+
+  const rank = (slug: string) => {
+    const index = CATEGORY_ORDER.indexOf(slug as (typeof CATEGORY_ORDER)[number]);
+    return index === -1 ? CATEGORY_ORDER.length : index;
+  };
+
+  return [...grouped.values()].sort(
+    (a, b) => rank(a.category.slug) - rank(b.category.slug) || a.category.name.localeCompare(b.category.name),
+  );
+}
+
+export async function getUpcomingEvents(
+  premium: boolean,
+  options: { city?: string; when?: ListFilters['when']; limit?: number } = {},
+) {
+  const rows = await prisma.event.findMany({
+    where: publicEventWhere(premium, { city: options.city, when: options.when }),
+    select: eventCardSelect,
+    orderBy: { startAt: 'asc' },
+    take: Math.min(Math.max(options.limit ?? 12, 1), 48),
+  });
+  return rows.map((row) => toEventCard(row));
+}
+
+export async function getCityEventCount(premium: boolean, city: string) {
+  return prisma.event.count({ where: publicEventWhere(premium, { city }) });
+}
+
 export async function getCategories() {
-  return prisma.category.findMany({ orderBy: { name: 'asc' } });
+  const categories = await prisma.category.findMany({ orderBy: { name: 'asc' } });
+  return [...categories].sort((a, b) => {
+    const aIndex = CATEGORY_ORDER.indexOf(a.slug as (typeof CATEGORY_ORDER)[number]);
+    const bIndex = CATEGORY_ORDER.indexOf(b.slug as (typeof CATEGORY_ORDER)[number]);
+    const aRank = aIndex === -1 ? CATEGORY_ORDER.length : aIndex;
+    const bRank = bIndex === -1 ? CATEGORY_ORDER.length : bIndex;
+    return aRank - bRank || a.name.localeCompare(b.name);
+  });
 }
 
 export async function getCities() {
