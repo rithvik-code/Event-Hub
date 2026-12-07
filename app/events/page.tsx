@@ -8,11 +8,11 @@ import { Pagination } from '@/components/pagination';
 import { EmptyState } from '@/components/empty-state';
 import { buttonVariants } from '@/components/ui/button';
 import { eventQuerySchema } from '@/lib/validation';
-import { getCategories, getVipEventCount, listEvents, type EventCardData } from '@/lib/events';
+import { getCategories, getVipEventCount, listEvents, filterTimezone, type EventCardData } from '@/lib/events';
 import { getCitySummaries, getViewerLocation } from '@/lib/location-server';
 import { getViewer } from '@/lib/guards';
 import { isDevBillingEnabled } from '@/lib/env';
-import { dateKey, dayHeading } from '@/lib/format';
+import { groupByLocalDay } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = {
@@ -26,18 +26,12 @@ function first(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
 }
 
-function groupByDay(events: EventCardData[]) {
-  const groups: Array<{ key: string; label: string; events: EventCardData[] }> = [];
-  for (const event of events) {
-    const key = dateKey(event.startAt, event.timezone);
-    const last = groups[groups.length - 1];
-    if (last && last.key === key) {
-      last.events.push(event);
-    } else {
-      groups.push({ key, label: dayHeading(event.startAt, event.timezone), events: [event] });
-    }
-  }
-  return groups;
+function groupByDay(events: EventCardData[], timezone: string) {
+  return groupByLocalDay(events, (event) => event.startAt, timezone).map((group) => ({
+    key: group.key,
+    label: group.label,
+    events: group.items,
+  }));
 }
 
 export default async function EventsPage({ searchParams }: { searchParams: SearchParams }) {
@@ -100,7 +94,12 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
       : (categoryName ?? 'All events');
 
   const cityParam = explicitCity === 'all' ? 'all' : filters.city || undefined;
-  const groups = !nearby && filters.when === 'all' ? groupByDay(result.events) : null;
+  const groupCity = filters.city || location?.city;
+  const groupTimezone = groupCity
+    ? filterTimezone({ city: groupCity })
+    : (result.events[0]?.timezone ?? filterTimezone());
+  const groups =
+    !nearby && filters.when === 'all' ? groupByDay(result.events, groupTimezone) : null;
 
   const widerRadiusHref = nearby
     ? (() => {

@@ -51,3 +51,30 @@ export function relativeTime(date: Date | string) {
   if (abs < 86_400_000) return formatter.format(Math.round(diff / 3_600_000), 'hour');
   return formatter.format(Math.round(diff / 86_400_000), 'day');
 }
+
+/**
+ * Group items into calendar days in a single timezone.
+ *
+ * A Map is used instead of comparing against the previous group so the same
+ * day is merged even when the input is not perfectly ordered (for example
+ * events from different cities sorted by absolute start time). Duplicate keys
+ * would otherwise trigger React's "two children with the same key" warning.
+ */
+export function groupByLocalDay<T>(
+  items: T[],
+  getStart: (item: T) => Date | string,
+  timezone = DEFAULT_TIMEZONE,
+): Array<{ key: string; label: string; items: T[] }> {
+  const groups = new Map<string, { key: string; label: string; items: T[] }>();
+  for (const item of items) {
+    const start = getStart(item);
+    const key = dateKey(start, timezone);
+    const existing = groups.get(key);
+    if (existing) {
+      existing.items.push(item);
+    } else {
+      groups.set(key, { key, label: dayHeading(start, timezone), items: [item] });
+    }
+  }
+  return [...groups.values()];
+}
