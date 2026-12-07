@@ -36,7 +36,7 @@ export default async function ForgotPasswordPage({ searchParams }: { searchParam
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Account recovery</p>
         <h1 className="mt-2 text-3xl">Forgot your password?</h1>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">
-          Enter the email on your account and we will send a single-use link. The link expires in 30
+          Enter the email on your account and we will send a single-use link. The link expires in 60
           minutes.
         </p>
       </div>

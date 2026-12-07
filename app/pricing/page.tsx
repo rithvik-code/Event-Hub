@@ -53,7 +53,6 @@ export default async function PricingPage({ searchParams }: { searchParams: Sear
           <PricingTable
             isAuthenticated={Boolean(user)}
             isPremium={Boolean(entitlement?.isPremium)}
-            isVerified={Boolean(user?.emailVerifiedAt)}
             devBilling={isDevBillingEnabled()}
             billingConfigured={isBillingConfigured()}
             upiEnabled={upiEnabled}

@@ -1,4 +1,5 @@
 import 'server-only';
+import { headers } from 'next/headers';
 import { Resend } from 'resend';
 import { getEnv } from '@/lib/env';
 import { log } from '@/lib/logger';
@@ -81,41 +82,75 @@ function layout(title: string, body: string) {
 </html>`;
 }
 
-export function verificationUrl(token: string) {
-  return absoluteUrl(`/verify-email?token=${encodeURIComponent(token)}`);
+export function verificationUrl(token: string, origin?: string) {
+  const path = `/verify-email?token=${encodeURIComponent(token)}`;
+  return origin ? new URL(path, origin).toString() : absoluteUrl(path);
 }
 
-export function passwordResetUrl(token: string) {
-  return absoluteUrl(`/reset-password?token=${encodeURIComponent(token)}`);
+export function passwordResetUrl(token: string, origin?: string) {
+  const path = `/reset-password?token=${encodeURIComponent(token)}`;
+  return origin ? new URL(path, origin).toString() : absoluteUrl(path);
 }
 
-export async function sendVerificationEmail(to: string, name: string | null, token: string) {
-  const url = verificationUrl(token);
+/**
+ * In development, build links from the incoming request so they work when the
+ * app is opened from a phone over the LAN (http://192.168.x.x:3100) instead of
+ * always pointing at localhost. Production always uses the configured URL.
+ */
+export async function requestOrigin(): Promise<string | undefined> {
+  if (process.env.NODE_ENV === 'production') return undefined;
+  try {
+    const headerList = await headers();
+    const host = headerList.get('x-forwarded-host') ?? headerList.get('host');
+    if (!host) return undefined;
+    const proto = headerList.get('x-forwarded-proto') ?? 'http';
+    return `${proto}://${host}`;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function sendVerificationEmail(
+  to: string,
+  name: string | null,
+  token: string,
+  origin?: string,
+) {
+  const url = verificationUrl(token, origin);
   const greeting = name ? `Hi ${escapeHtml(name.split(' ')[0] ?? name)},` : 'Hi there,';
   return sendEmail({
     to,
     subject: 'Verify your email for Local-Event Hub',
-    text: `${greeting}\n\nVerify your email to RSVP, set reminders, and manage your membership:\n${url}\n\nThis link expires in 30 minutes and can be used once.`,
+    text: `${greeting}\n\nVerify your email to RSVP, set reminders, and manage your membership:\n${url}\n\nIf the link does not open (for example on a phone), paste this code on the verify page:\n${token}\n\nThis code expires in 24 hours and can be used once.`,
     html: layout(
       'Verify your email',
       `<p>${greeting}</p><p>Verify your email to RSVP, set reminders, and manage your membership.</p>
        <p style="padding:20px 0;"><a href="${url}" style="display:inline-block;background:#0f766e;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:10px;">Verify email</a></p>
-       <p style="font-size:13px;color:#7a8481;">This link expires in 30 minutes and can be used once.</p>`,
+       <p style="font-size:13px;color:#7a8481;">Button not working? Paste this code on the verify page:</p>
+       <p style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;word-break:break-all;background:#f6f4ef;border-radius:8px;padding:10px 12px;">${escapeHtml(token)}</p>
+       <p style="font-size:13px;color:#7a8481;">This code expires in 24 hours and can be used once.</p>`,
     ),
   });
 }
 
-export async function sendPasswordResetEmail(to: string, name: string | null, token: string) {
-  const url = passwordResetUrl(token);
+export async function sendPasswordResetEmail(
+  to: string,
+  name: string | null,
+  token: string,
+  origin?: string,
+) {
+  const url = passwordResetUrl(token, origin);
   const greeting = name ? `Hi ${escapeHtml(name.split(' ')[0] ?? name)},` : 'Hi there,';
   return sendEmail({
     to,
     subject: 'Reset your Local-Event Hub password',
-    text: `${greeting}\n\nReset your password (valid for 30 minutes, single use):\n${url}\n\nIf you did not request this, no action is needed.`,
+    text: `${greeting}\n\nReset your password (valid for 60 minutes, single use):\n${url}\n\nIf the link does not open, paste this code on the reset page:\n${token}\n\nIf you did not request this, no action is needed.`,
     html: layout(
       'Reset your password',
-      `<p>${greeting}</p><p>Use the button below to choose a new password. This link expires in 30 minutes and can be used once.</p>
+      `<p>${greeting}</p><p>Use the button below to choose a new password. This link expires in 60 minutes and can be used once.</p>
        <p style="padding:20px 0;"><a href="${url}" style="display:inline-block;background:#0f766e;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:10px;">Choose a new password</a></p>
+       <p style="font-size:13px;color:#7a8481;">Button not working? Paste this code on the reset page:</p>
+       <p style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;word-break:break-all;background:#f6f4ef;border-radius:8px;padding:10px 12px;">${escapeHtml(token)}</p>
        <p style="font-size:13px;color:#7a8481;">If you did not request this, no action is needed.</p>`,
     ),
   });

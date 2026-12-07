@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { getSessionUser } from '@/lib/guards';
-import { isEmailConfigured } from '@/lib/email';
 
 export const metadata: Metadata = {
   title: 'Verify your email',
@@ -25,7 +24,7 @@ export default async function VerifyEmailPage({ searchParams }: { searchParams: 
   const sent = first(params.sent) === '1';
   const invalid = first(params.error) === 'invalid';
   const user = await getSessionUser();
-  const devMail = process.env.NODE_ENV !== 'production' && !isEmailConfigured();
+  const devMail = process.env.NODE_ENV !== 'production';
 
   return (
     <div>
@@ -40,7 +39,8 @@ export default async function VerifyEmailPage({ searchParams }: { searchParams: 
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">One small step</p>
         <h1 className="mt-2 text-3xl">Verify your email</h1>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">
-          Verification keeps RSVPs and billing tied to the right person. It takes one click.
+          Verification keeps RSVPs and billing tied to the right person. It takes one click — and
+          you can still pay for Premium while you finish it.
         </p>
       </div>
 
@@ -62,6 +62,34 @@ export default async function VerifyEmailPage({ searchParams }: { searchParams: 
         </form>
       ) : null}
 
+      <div className="mt-6 rounded-2xl border bg-card p-5">
+        <h2 className="flex items-center gap-2 text-sm font-semibold">
+          <CheckCircle2 className="size-4 text-primary" /> Have a code from the email?
+        </h2>
+        <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
+          If the button in the email does not open (for example on a phone), copy the code from
+          the message and paste it here.
+        </p>
+        <form action={verifyEmailAction} className="mt-3 flex flex-col gap-2 sm:flex-row">
+          <div className="flex-1">
+            <Label htmlFor="verify-code" className="sr-only">
+              Verification code
+            </Label>
+            <Input
+              id="verify-code"
+              name="token"
+              autoComplete="one-time-code"
+              required
+              minLength={20}
+              placeholder="Paste your verification code"
+            />
+          </div>
+          <Button type="submit" variant="outline">
+            Verify code
+          </Button>
+        </form>
+      </div>
+
       {sent ? (
         <div className="mt-4 flex items-start gap-2 rounded-xl border border-success/20 bg-success-soft/60 p-3 text-sm text-success">
           <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
@@ -73,12 +101,11 @@ export default async function VerifyEmailPage({ searchParams }: { searchParams: 
         <div className="mt-4 rounded-xl border border-warning/30 bg-warning-soft/60 p-4">
           <p className="flex items-start gap-2 text-sm font-medium">
             <MailWarning className="mt-0.5 size-4 shrink-0 text-warning" />
-            Email delivery is not configured in this environment.
+            Development shortcut
           </p>
           <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
-            No message was actually sent. Set <code className="rounded bg-background px-1">RESEND_API_KEY</code>{' '}
-            to deliver real mail, or open a fresh verification link directly with the development
-            shortcut below.
+            Open a verification link without waiting for email. This panel never appears in
+            production.
           </p>
           <form action={devVerificationLinkAction} className="mt-3">
             {user ? (

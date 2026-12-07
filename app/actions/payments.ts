@@ -24,7 +24,6 @@ import { approveManualPayment, rejectManualPayment } from '@/lib/payments/manual
 export async function submitUpiPaymentAction(formData: FormData) {
   await assertSameOriginAction();
   const user = await requirePageUser('/account/billing');
-  if (!user.emailVerifiedAt) redirect('/account/billing?upi=verify');
   if (!isUpiConfigured()) redirect('/account/billing?upi=not_configured');
 
   const parsed = upiPaymentSchema.safeParse({

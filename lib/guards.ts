@@ -127,7 +127,7 @@ export async function requireApiVerified(): Promise<SessionUser> {
 export async function requireApiPremium(
   feature: string,
 ): Promise<{ user: SessionUser; entitlement: Entitlement }> {
-  const user = await requireApiVerified();
+  const user = await requireApiUser();
   const entitlement = await getEntitlementForUser(user.id);
   if (!entitlement.isPremium) {
     throw new ApiError(403, 'premium_required', 'This feature is part of Local-Event Hub Premium.', {

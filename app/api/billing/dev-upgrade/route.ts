@@ -4,7 +4,7 @@ import {
   assertSameOrigin,
   errorResponse,
   noStoreJson,
-  requireApiVerified,
+  requireApiUser,
   ApiError,
 } from '@/lib/guards';
 import { isDevBillingEnabled } from '@/lib/env';
@@ -25,7 +25,7 @@ export async function POST(request: Request) {
       throw new ApiError(404, 'not_found', 'Not found.');
     }
     assertSameOrigin(request);
-    const user = await requireApiVerified();
+    const user = await requireApiUser();
 
     const currentPeriodEnd = new Date(Date.now() + 30 * 86_400_000);
 

@@ -465,10 +465,6 @@ const UPI_NOTICES: Record<string, { tone: 'success' | 'danger' | 'warning'; mess
     tone: 'danger',
     message: 'UPI payments are not configured in this environment.',
   },
-  verify: {
-    tone: 'warning',
-    message: 'Verify your email address before submitting a UPI payment. This protects the payment queue from throwaway accounts.',
-  },
 };
 
 function paymentStatusVariant(status: 'PENDING' | 'APPROVED' | 'REJECTED') {

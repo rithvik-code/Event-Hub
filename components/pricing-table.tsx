@@ -58,7 +58,6 @@ const FAQ = [
 export function PricingTable({
   isAuthenticated,
   isPremium,
-  isVerified,
   devBilling,
   billingConfigured,
   upiEnabled,
@@ -68,7 +67,6 @@ export function PricingTable({
 }: {
   isAuthenticated: boolean;
   isPremium: boolean;
-  isVerified: boolean;
   devBilling: boolean;
   billingConfigured: boolean;
   upiEnabled: boolean;
@@ -114,10 +112,6 @@ export function PricingTable({
   async function startCheckout() {
     if (!isAuthenticated) {
       router.push('/signup?next=%2Fpricing');
-      return;
-    }
-    if (!isVerified) {
-      router.push('/account?verify=required');
       return;
     }
     setLoading(true);
@@ -313,11 +307,7 @@ export function PricingTable({
               <>
                 <Link
                   href={
-                    isAuthenticated
-                      ? isVerified
-                        ? '/account/billing#upi'
-                        : '/account?verify=required'
-                      : '/signup?next=%2Faccount%2Fbilling'
+                    isAuthenticated ? '/account/billing#upi' : '/signup?next=%2Faccount%2Fbilling'
                   }
                   className={cn(buttonVariants({ size: 'lg' }), 'w-full gap-2')}
                 >

@@ -21,7 +21,6 @@ import { Label } from '@/components/ui/label';
 import { getEntitlementForUser, getSubscriptionForUser } from '@/lib/entitlement.server';
 import { requirePageUser } from '@/lib/guards';
 import { formatEventDate } from '@/lib/format';
-import { isEmailConfigured } from '@/lib/email';
 import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = {
@@ -52,7 +51,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
   const resend = first(params.resend);
   const mail = first(params.mail);
   const error = first(params.error);
-  const devMail = process.env.NODE_ENV !== 'production' && !isEmailConfigured();
+  const devMail = process.env.NODE_ENV !== 'production';
 
   return (
     <div className="container-page py-10 sm:py-12">
@@ -124,7 +123,8 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
         <div className="mt-5 flex flex-col items-start justify-between gap-3 rounded-2xl border border-warning/30 bg-warning-soft/60 p-4 sm:flex-row sm:items-center">
           <p className="flex items-start gap-2 text-sm text-muted-foreground">
             <MailWarning className="mt-0.5 size-4 shrink-0 text-warning" />
-            Verify {user.email} to unlock RSVPs and billing. Links expire after 30 minutes.
+            Verify {user.email} to unlock RSVPs and reminders. Verification is not required to
+            browse or to pay for Premium. Codes are valid for 24 hours.
           </p>
           <form action={resendVerificationAction}>
             <Button variant="outline" size="sm" type="submit" className="gap-1.5">

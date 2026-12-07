@@ -91,12 +91,12 @@ describe('API guards', () => {
     });
   });
 
-  it('returns 403 when the email is not verified', async () => {
+  it('does not block Premium on email verification', async () => {
     signedIn({ emailVerifiedAt: null });
-    await expect(requireApiPremium('vip')).rejects.toMatchObject({
-      status: 403,
-      code: 'email_unverified',
-    });
+    mocks.entitlement.mockResolvedValue(premium);
+    const result = await requireApiPremium('vip');
+    expect(result.user.id).toBe('user_1');
+    expect(result.entitlement.isPremium).toBe(true);
   });
 
   it('allows a premium member and exposes the entitlement', async () => {

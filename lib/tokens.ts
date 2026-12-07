@@ -4,7 +4,12 @@ import { prisma } from '@/lib/db';
 import { log } from '@/lib/logger';
 import type { EmailTokenType } from '@prisma/client';
 
-const TOKEN_TTL_MINUTES = 30;
+// Verification links are often opened hours later (especially on a phone), so
+// they live longer than password-reset links.
+const TOKEN_TTL_MINUTES: Record<EmailTokenType, number> = {
+  VERIFY_EMAIL: 60 * 24,
+  RESET_PASSWORD: 60,
+};
 
 function hashToken(raw: string) {
   return crypto.createHash('sha256').update(raw).digest('hex');
@@ -14,17 +19,20 @@ function hashToken(raw: string) {
 export async function createEmailToken(
   userId: string,
   type: EmailTokenType,
-  ttlMinutes = TOKEN_TTL_MINUTES,
+  ttlMinutes = TOKEN_TTL_MINUTES[type] ?? 30,
 ): Promise<string> {
   const raw = crypto.randomBytes(32).toString('base64url');
   const tokenHash = hashToken(raw);
   const expiresAt = new Date(Date.now() + ttlMinutes * 60_000);
 
-  // Invalidate older unused tokens of the same type for this user.
-  await prisma.emailToken.updateMany({
-    where: { userId, type, usedAt: null },
-    data: { usedAt: new Date() },
-  });
+  // Password resets invalidate older links. Verification links do not: a user
+  // may click an older email after requesting a resend, and it should still work.
+  if (type === 'RESET_PASSWORD') {
+    await prisma.emailToken.updateMany({
+      where: { userId, type, usedAt: null },
+      data: { usedAt: new Date() },
+    });
+  }
 
   await prisma.emailToken.create({
     data: { userId, type, tokenHash, expiresAt },

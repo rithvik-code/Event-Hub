@@ -3,7 +3,7 @@ import {
   assertSameOrigin,
   errorResponse,
   noStoreJson,
-  requireApiVerified,
+  requireApiUser,
   ApiError,
 } from '@/lib/guards';
 import { createPortalSession } from '@/lib/billing/stripe';
@@ -15,7 +15,7 @@ export const runtime = 'nodejs';
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
-    const user = await requireApiVerified();
+    const user = await requireApiUser();
     const limit = await checkRateLimit({ key: `portal:user:${user.id}`, ...RATE_LIMITS.portalUser });
     if (!limit.allowed) {
       throw new ApiError(429, 'rate_limited', 'Too many portal requests. Try again in a few minutes.');

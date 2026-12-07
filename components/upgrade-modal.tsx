@@ -87,10 +87,6 @@ export function UpgradeModal({
           router.push('/login?next=/pricing');
           return;
         }
-        if (response.status === 403) {
-          router.push('/account?verify=required');
-          return;
-        }
         toast.error(data.error ?? 'Could not start checkout. Please try again.');
         return;
       }

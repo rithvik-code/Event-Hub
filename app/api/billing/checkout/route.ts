@@ -3,7 +3,7 @@ import {
   assertSameOrigin,
   errorResponse,
   noStoreJson,
-  requireApiVerified,
+  requireApiUser,
   ApiError,
 } from '@/lib/guards';
 import { checkoutSchema } from '@/lib/validation';
@@ -25,7 +25,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const user = await requireApiVerified();
+    const user = await requireApiUser();
     const limit = await checkRateLimit({ key: `checkout:user:${user.id}`, ...RATE_LIMITS.checkoutUser });
     if (!limit.allowed) {
       throw new ApiError(429, 'rate_limited', 'Too many checkout attempts. Try again in a few minutes.');

@@ -16,7 +16,7 @@ import { checkRateLimit, clientIpFromHeaders, hashIdentity, RATE_LIMITS } from '
 import { audit } from '@/lib/audit';
 import { safeNextPath } from '@/lib/utils';
 import { createEmailToken, consumeEmailToken } from '@/lib/tokens';
-import { sendVerificationEmail, sendPasswordResetEmail, sendEmail, isEmailConfigured } from '@/lib/email';
+import { sendVerificationEmail, sendPasswordResetEmail, sendEmail, isEmailConfigured, requestOrigin } from '@/lib/email';
 import { log } from '@/lib/logger';
 
 // Argon2id is the library default. These parameters follow OWASP guidance.
@@ -138,7 +138,8 @@ export async function signupAction(formData: FormData) {
   }
 
   const token = await createEmailToken(user.id, 'VERIFY_EMAIL');
-  const delivered = await sendVerificationEmail(user.email, user.name, token).catch(() => false);
+  const origin = await requestOrigin();
+  const delivered = await sendVerificationEmail(user.email, user.name, token, origin).catch(() => false);
   const mailState = isEmailConfigured() ? (delivered ? '' : '&mail=failed') : '&mail=dev';
 
   await audit({
@@ -220,7 +221,8 @@ export async function resendVerificationAction(formData: FormData) {
 
   if (user && !user.emailVerifiedAt) {
     const token = await createEmailToken(user.id, 'VERIFY_EMAIL');
-    const delivered = await sendVerificationEmail(user.email, user.name, token).catch(() => false);
+    const origin = await requestOrigin();
+    const delivered = await sendVerificationEmail(user.email, user.name, token, origin).catch(() => false);
     state = isEmailConfigured() ? (delivered ? 'sent' : 'failed') : 'dev';
     await audit({
       actorUserId: user.id,
@@ -243,7 +245,7 @@ export async function resendVerificationAction(formData: FormData) {
  * runs in production and is disabled as soon as RESEND_API_KEY is set.
  */
 export async function devVerificationLinkAction() {
-  if (process.env.NODE_ENV === 'production' || isEmailConfigured()) {
+  if (process.env.NODE_ENV === 'production') {
     redirect('/verify-email?error=invalid');
   }
 
@@ -289,7 +291,8 @@ export async function forgotPasswordAction(formData: FormData) {
     });
     if (user) {
       const token = await createEmailToken(user.id, 'RESET_PASSWORD');
-      await sendPasswordResetEmail(user.email, user.name, token).catch(() => undefined);
+      const origin = await requestOrigin();
+      await sendPasswordResetEmail(user.email, user.name, token, origin).catch(() => undefined);
       await audit({
         actorUserId: user.id,
         action: 'auth.password_reset_requested',
