@@ -8,6 +8,9 @@ export function cn(...inputs: ClassValue[]) {
 export function absoluteUrl(path = '/') {
   const base =
     process.env.NEXT_PUBLIC_APP_URL ??
+    (process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : undefined) ??
     process.env.AUTH_URL ??
     (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'http://localhost:3000');
   return new URL(path, base).toString();

@@ -21,13 +21,24 @@ const booleanish = z
   .optional()
   .transform((value) => value === 'true' || value === '1');
 
+/**
+ * Vercel knows the production hostname at build and runtime, so a deployment
+ * does not need NEXT_PUBLIC_APP_URL just to satisfy validation. An explicit
+ * value still wins (for custom domains).
+ */
+const vercelAppUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL
+  ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+  : process.env.VERCEL_URL
+    ? `https://${process.env.VERCEL_URL}`
+    : undefined;
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   DIRECT_URL: optional,
   AUTH_SECRET: z.string().min(32, 'AUTH_SECRET must be at least 32 characters'),
   AUTH_URL: z.string().url().optional(),
-  NEXT_PUBLIC_APP_URL: z.string().url().default('http://localhost:3000'),
+  NEXT_PUBLIC_APP_URL: z.string().url().default(vercelAppUrl ?? 'http://localhost:3000'),
   GOOGLE_CLIENT_ID: optional,
   GOOGLE_CLIENT_SECRET: optional,
   STRIPE_SECRET_KEY: optional,
@@ -169,7 +180,10 @@ export function getEnv(): Env {
   if (!result.success) {
     const details = result.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`);
     // Never print secret values — only the variable names and reasons.
-    throw new Error(`Invalid environment configuration:\n${details.join('\n')}`);
+    throw new Error(
+      `Invalid environment configuration:\n${details.join('\n')}\n\n` +
+        'Add the missing values in your host (Vercel → Project → Settings → Environment Variables), then redeploy.',
+    );
   }
   cached = result.data;
   return cached;
