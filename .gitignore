@@ -35,3 +35,4 @@ dev.log
 legacy/
 
 .vercel
+.neon
