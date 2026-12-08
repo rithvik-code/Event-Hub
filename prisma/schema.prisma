@@ -74,6 +74,7 @@ model User {
   rsrvs            Rsvp[]
   reminders        Reminder[]
   savedEvents      SavedEvent[]
+  interactions     EventInteraction[]
   subscription     Subscription?
   manualPayments   ManualPayment[] @relation("ManualPayments")
   reviewedPayments ManualPayment[] @relation("ManualPaymentsReviewed")
@@ -159,6 +160,42 @@ enum EventSourceKind {
   DEVFOLIO
 }
 
+enum EventAvailability {
+  UNKNOWN
+  AVAILABLE
+  SOLD_OUT
+  WAITLIST
+  CANCELLED
+  POSTPONED
+  ENDED
+}
+
+enum DuplicateStatus {
+  PENDING
+  MERGED
+  REJECTED
+}
+
+enum InteractionType {
+  VIEW
+  CLICK
+  SAVE
+  RSVP
+  SHARE
+}
+
+enum EventChangeType {
+  UPDATED
+  VERIFIED
+  TIME_CHANGED
+  VENUE_CHANGED
+  PRICE_CHANGED
+  SOLD_OUT
+  CANCELLED
+  POSTPONED
+  EXPIRED
+}
+
 model EventSource {
   id           String          @id @default(cuid())
   name         String
@@ -170,6 +207,7 @@ model EventSource {
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
   events       Event[]
+  links        EventSourceLink[]
   runs         IngestRun[]
 
   @@index([enabled])
@@ -226,23 +264,43 @@ model Event {
   externalId   String?
   sourceUrl    String?
   ingestedAt   DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  organiser     String?
+  subcategory   String?
+  priceMin      Int?
+  priceMax      Int?
+  currency      String    @default("INR")
+  bookingUrl    String?
+  ageRestriction String?
+  availability  EventAvailability @default(UNKNOWN)
+  lastVerifiedAt DateTime?
+  lastSeenAt     DateTime?
+  mergedIntoId   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
-  venue     Venue        @relation(fields: [venueId], references: [id])
-  category  Category     @relation(fields: [categoryId], references: [id])
-  source    EventSource? @relation(fields: [sourceId], references: [id], onDelete: SetNull)
-  rsrvs     Rsvp[]
-  reminders Reminder[]
-  savedBy   SavedEvent[]
+  venue        Venue             @relation(fields: [venueId], references: [id])
+  category     Category          @relation(fields: [categoryId], references: [id])
+  source       EventSource?      @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  mergedInto   Event?            @relation("EventMerge", fields: [mergedIntoId], references: [id], onDelete: SetNull)
+  mergedEvents Event[]           @relation("EventMerge")
+  rsrvs        Rsvp[]
+  reminders    Reminder[]
+  savedBy      SavedEvent[]
+  sourceLinks  EventSourceLink[]
+  changes      EventChange[]
+  interactions EventInteraction[]
 
   @@unique([sourceId, externalId])
   @@index([startAt])
+  @@index([endAt])
   @@index([isPublished, startAt])
   @@index([isVip, startAt])
   @@index([categoryId])
   @@index([venueId])
   @@index([sourceId])
+  @@index([availability, startAt])
+  @@index([mergedIntoId])
+  @@index([lastVerifiedAt])
 }
 
 model Rsvp {
@@ -288,6 +346,80 @@ model SavedEvent {
 
   @@unique([userId, eventId])
   @@index([userId])
+}
+
+/// Provenance: every source listing that maps to a canonical event.
+model EventSourceLink {
+  id             String    @id @default(cuid())
+  eventId        String
+  sourceId       String
+  sourceEventId  String
+  sourceUrl      String?
+  sourceTitle    String?
+  isPrimary      Boolean   @default(false)
+  firstSeenAt    DateTime  @default(now())
+  lastSeenAt     DateTime  @default(now())
+  lastVerifiedAt DateTime?
+
+  event  Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  source EventSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceId, sourceEventId])
+  @@index([eventId])
+  @@index([lastSeenAt])
+}
+
+/// Field-level audit trail for the update engine.
+model EventChange {
+  id         String          @id @default(cuid())
+  eventId    String
+  type       EventChangeType
+  field      String?
+  oldValue   Json?
+  newValue   Json?
+  sourceId   String?
+  note       String?
+  detectedAt DateTime        @default(now())
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, detectedAt])
+  @@index([type, detectedAt])
+}
+
+/// Two listings that may describe the same event, awaiting a decision.
+model DuplicateCandidate {
+  id         String          @id @default(cuid())
+  eventId    String
+  candidateId String
+  confidence Float
+  status     DuplicateStatus @default(PENDING)
+  reasons    Json
+  createdAt  DateTime        @default(now())
+  reviewedAt DateTime?
+
+  @@unique([eventId, candidateId])
+  @@index([status, confidence])
+  @@index([candidateId])
+}
+
+/// Interaction signals used by the recommender. Anonymous views are not stored.
+model EventInteraction {
+  id        String          @id @default(cuid())
+  userId    String?
+  eventId   String
+  type      InteractionType
+  weight    Int             @default(1)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  user  User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, eventId, type])
+  @@index([eventId, type])
+  @@index([userId, createdAt])
+  @@index([createdAt])
 }
 
 model Subscription {

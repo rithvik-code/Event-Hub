@@ -260,8 +260,7 @@ export function parseLocation(raw: string): ParsedLocation | null {
 }
 
 /** Compare two city names, honouring common aliases (Bengaluru = Bangalore). */
-export function sameCity(a: string, b: string): boolean {
-  const left = normalise(a);
+export function sameCity(a: string, b: string): boolean {  const left = normalise(a);
   const right = normalise(b);
   if (!left || !right) return false;
   if (left === right) return true;
