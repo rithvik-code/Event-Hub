@@ -330,9 +330,17 @@ export default async function EventDetailPage({ params }: { params: Params }) {
                 ) : (
                   event.sourceName
                 )}
+                {event.lastVerifiedAt
+                  ? ` · last checked ${formatEventDateTime(event.lastVerifiedAt, event.timezone)}`
+                  : ''}
                 . Always confirm details with the organizer.
               </p>
-            ) : null}
+            ) : (
+              <p className="mt-3 text-xs text-muted-foreground">
+                Manually listed — this event has no automated source to re-check. Always confirm
+                details with the organizer.
+              </p>
+            )}
           </section>
 
           <section aria-labelledby="venue-heading" className="rounded-2xl border bg-card p-5 shadow-soft">

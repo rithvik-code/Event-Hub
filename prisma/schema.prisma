@@ -301,6 +301,7 @@ model Event {
   @@index([availability, startAt])
   @@index([mergedIntoId])
   @@index([lastVerifiedAt])
+  @@index([priceMin])
 }
 
 model Rsvp {

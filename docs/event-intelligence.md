@@ -146,6 +146,21 @@ and audited.
 
 All cron endpoints require `Authorization: Bearer $CRON_SECRET` in production.
 
+## Resilience
+
+`lib/ingest/http.ts` wraps every connector request:
+
+- hard 20 s timeout per attempt;
+- up to three attempts on network failures and on `408/425/429/5xx`;
+- `Retry-After` honoured (capped at 20 s), otherwise exponential backoff with
+  jitter;
+- `401/400/404` fail immediately instead of burning the sync window;
+- responses are size-capped and error messages never echo the request URL, so
+  an API key cannot leak into logs.
+
+A failed source records `lastError` and a failed `IngestRun` but never aborts
+the other sources in the same pass.
+
 ## Adding a connector
 
 Implement `SourceConnector` (`lib/ingest/connectors/types.ts`) and register it in
