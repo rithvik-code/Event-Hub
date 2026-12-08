@@ -349,9 +349,9 @@ to the account. “All cities” (`/events?city=all`) is always one click away.
 When a device location falls outside coverage, the UI names the place, shows the
 nearest city with events, and offers a one-click jump instead of an empty list.
 
-Radius search is still available on `/events` (5/10/25/50 miles, server-clamped
-to 1–100). Distance uses the haversine formula with a bounding-box pre-filter in
-PostgreSQL.
+Radius search is still available on `/events` (1/5/10/25/50/100 km presets,
+server-clamped to 1–100 miles internally). Distance uses the haversine formula
+with a bounding-box pre-filter in PostgreSQL.
 
 The home page sorts every upcoming event in the chosen city into category rails
 (concerts, comedy, hackathons, workshops, theatre, film, food, sports, and so
@@ -399,6 +399,24 @@ curl -H "Authorization: Bearer $CRON_SECRET" https://your-app.example/api/cron/i
 
 In development the endpoint is open when `CRON_SECRET` is unset; in production it
 always requires the bearer secret.
+
+### Event intelligence
+
+Every import is classified into one of 16 categories, given a subcategory and
+price range where the source provides it, and linked back to its source. New
+events are scored against nearby upcoming events for duplicates; obvious matches
+merge automatically, borderline ones queue for admin review, and merges preserve
+rows and source links. Sources are then re-read on an adaptive cadence and
+finished events close out automatically.
+
+Natural-language search understands phrases such as `hackathons within 15 km
+under ₹1000 this weekend`, and `sort=recommended` ranks events by location,
+interests, quality, time, budget, and collaborative signals. Admins monitor the
+whole pipeline at `/admin/intelligence` and can merge duplicates, keep both, or
+run a verification pass on demand.
+
+See [`docs/event-intelligence.md`](docs/event-intelligence.md) for the scoring
+rules, cadence table, and ranking weights.
 
 Safety properties:
 

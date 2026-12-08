@@ -101,6 +101,9 @@ export const eventQuerySchema = z
       .regex(/^[a-z0-9-]*$/, 'Invalid category')
       .optional()
       .default(''),
+    subcategory: z.string().trim().max(60).optional().default(''),
+    organiser: z.string().trim().max(120).optional().default(''),
+    venue: z.string().trim().max(120).optional().default(''),
     city: z
       .string()
       .trim()
@@ -113,8 +116,24 @@ export const eventQuerySchema = z
     lng: optionalCoordinate(-180, 180),
     radius: z.preprocess(
       (value) => (value === '' || value === null || value === undefined ? undefined : value),
-      z.coerce.number().int().min(1).max(100).optional().default(25),
+      z.coerce.number().min(1).max(100).optional().default(25),
     ),
+    priceMin: z.preprocess(
+      (value) => (value === '' || value === null || value === undefined ? undefined : value),
+      z.coerce.number().min(0).max(1_000_000).optional(),
+    ),
+    priceMax: z.preprocess(
+      (value) => (value === '' || value === null || value === undefined ? undefined : value),
+      z.coerce.number().min(0).max(1_000_000).optional(),
+    ),
+    free: z.preprocess(
+      (value) => value === '1' || value === 'true' || value === true,
+      z.boolean().optional().default(false),
+    ),
+    availability: z
+      .enum(['AVAILABLE', 'SOLD_OUT', 'WAITLIST', 'POSTPONED', 'CANCELLED', 'UNKNOWN'])
+      .optional(),
+    sort: z.enum(['soonest', 'nearest', 'cheapest', 'popular', 'recommended']).optional().default('soonest'),
     page: z.coerce.number().int().min(1).max(500).optional().default(1),
     pageSize: z.coerce.number().int().min(1).max(24).optional().default(12),
   })
@@ -131,12 +150,22 @@ export const eventQuerySchema = z
 export const EVENT_SOURCE_KINDS = ['TICKETMASTER', 'SEATGEEK', 'EVENTBRITE', 'ICS', 'DEVFOLIO'] as const;
 
 export const INGEST_CATEGORIES = [
+  'concerts',
   'music',
+  'comedy',
+  'theatre',
+  'film',
+  'hackathons',
   'tech',
-  'wellness',
+  'workshops',
+  'sports',
   'food',
+  'nightlife',
   'arts',
+  'wellness',
   'community',
+  'kids',
+  'networking',
 ] as const;
 
 export const eventSourceSchema = z

@@ -15,18 +15,36 @@ type Filters = {
   lat?: number;
   lng?: number;
   radius: number;
+  priceMax?: number;
+  free?: boolean;
+  sort?: string;
+  subcategory?: string;
 };
 
-const RADIUS_OPTIONS = [5, 10, 25, 50] as const;
+/** Presets in kilometres; the app stores miles because distance maths is in miles. */
+const RADIUS_OPTIONS = [1, 5, 10, 25, 50, 100] as const;
+const KM_PER_MILE = 1.609344;
+
+function milesFor(km: number) {
+  return Math.max(1, Math.round(km / KM_PER_MILE));
+}
+
+function kmFor(miles: number) {
+  return Math.round(miles * KM_PER_MILE);
+}
 
 function buildHref(filters: Filters, coords?: { lat: number; lng: number }, radius?: number) {
   const params = new URLSearchParams();
   if (filters.q) params.set('q', filters.q);
   if (filters.category) params.set('category', filters.category);
+  if (filters.subcategory) params.set('subcategory', filters.subcategory);
   // A radius search is centered on the device, so it must not also be pinned to
   // a saved city (which would AND the two filters together and hide results).
   if (filters.city && !coords) params.set('city', filters.city);
   if (filters.when && filters.when !== 'all') params.set('when', filters.when);
+  if (filters.free) params.set('free', '1');
+  if (!filters.free && filters.priceMax) params.set('priceMax', String(filters.priceMax));
+  if (filters.sort && filters.sort !== 'soonest') params.set('sort', filters.sort);
 
   if (coords) {
     // ~110 m precision is plenty for a radius search and keeps the URL from
@@ -63,7 +81,9 @@ export function LocationSearch({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [locating, setLocating] = useState(false);
-  const [radius, setRadius] = useState(filters.radius || 25);
+  const [radius, setRadius] = useState(() =>
+    RADIUS_OPTIONS.some((km) => milesFor(km) === filters.radius) ? filters.radius : milesFor(25),
+  );
   const [error, setError] = useState<string | null>(null);
   const active = typeof filters.lat === 'number' && typeof filters.lng === 'number';
 
@@ -104,7 +124,7 @@ export function LocationSearch({
           </span>
           <div>
             <p className="text-sm font-medium">
-              {active ? `Showing events within ${filters.radius} miles` : 'Find events near you'}
+              {active ? `Showing events within ${kmFor(filters.radius)} km` : 'Find events near you'}
             </p>
             <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
               {active
@@ -135,8 +155,8 @@ export function LocationSearch({
             className="h-9 rounded-lg border border-input bg-background px-2.5 text-sm focus-visible:border-ring"
           >
             {RADIUS_OPTIONS.map((option) => (
-              <option key={option} value={option}>
-                Within {option} mi
+              <option key={option} value={milesFor(option)}>
+                Within {option} km
               </option>
             ))}
           </select>
@@ -162,7 +182,7 @@ export function LocationSearch({
                 href={buildHref({ ...filters, lat: undefined, lng: undefined })}
                 className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'gap-1')}
               >
-                <X className="size-3.5" /> Clear
+                <X className="size-3.5" /> Entire city
               </Link>
             </>
           ) : (
@@ -190,7 +210,7 @@ export function LocationSearch({
         </p>
       ) : null}
       <p className="sr-only" role="status" aria-live="polite">
-        {locating ? 'Requesting your location' : active ? `Showing events within ${filters.radius} miles` : ''}
+        {locating ? 'Requesting your location' : active ? `Showing events within ${kmFor(filters.radius)} km` : ''}
       </p>
     </div>
   );

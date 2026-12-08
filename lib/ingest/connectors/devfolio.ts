@@ -133,6 +133,9 @@ function normalizeHackathon(
     venue: venueFor(hackathon, city, region),
     heroImageUrl: image,
     sourceUrl: safeHttpUrl(`https://devfolio.co/hackathons/${hackathon.slug}`),
+    bookingUrl: safeHttpUrl(`https://devfolio.co/hackathons/${hackathon.slug}`),
+    availability: 'AVAILABLE',
+    tags: ['hackathon', 'technology', 'college'],
   };
 }
 

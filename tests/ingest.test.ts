@@ -46,8 +46,8 @@ describe('category mapping', () => {
   it('normalizes known slugs and infers from free text', () => {
     expect(normalizeCategorySlug('Music')).toBe('music');
     expect(normalizeCategorySlug('not-a-category')).toBeNull();
-    expect(inferCategory('Sunday jazz concert')).toBe('music');
-    expect(inferCategory('Startup hackathon and AI talks')).toBe('tech');
+    expect(inferCategory('Sunday jazz concert')).toBe('concerts');
+    expect(inferCategory('Startup hackathon and AI talks')).toBe('hackathons');
     expect(inferCategory('Neighborhood cleanup')).toBe('community');
     expect(inferCategory('Mystery gathering')).toBe('community');
   });

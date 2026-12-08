@@ -5,9 +5,12 @@ const mocks = vi.hoisted(() => ({
   prisma: {
     eventSource: { findUnique: vi.fn(), update: vi.fn() },
     ingestRun: { create: vi.fn(), update: vi.fn() },
-    event: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
+    event: { findUnique: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn() },
     category: { upsert: vi.fn() },
     venue: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+    eventSourceLink: { upsert: vi.fn() },
+    eventChange: { create: vi.fn() },
+    duplicateCandidate: { upsert: vi.fn() },
   },
   connector: { fetchEvents: vi.fn() },
 }));
@@ -68,6 +71,28 @@ function sourceRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
+function existingRow(overrides: Record<string, unknown> = {}) {
+  const event = makeEvent();
+  return {
+    id: 'event-1',
+    title: event.title,
+    summary: event.summary,
+    description: event.description,
+    startAt: event.startAt,
+    endAt: event.endAt,
+    timezone: event.timezone,
+    priceMin: null,
+    priceMax: null,
+    venueId: 'ven-1',
+    availability: 'AVAILABLE',
+    heroImageUrl: event.heroImageUrl,
+    organiser: null,
+    bookingUrl: event.sourceUrl,
+    sourceId: 'src-1',
+    ...overrides,
+  };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.prisma.eventSource.findUnique.mockResolvedValue(sourceRow());
@@ -79,8 +104,12 @@ beforeEach(() => {
   mocks.prisma.venue.create.mockResolvedValue({ id: 'ven-new' });
   mocks.prisma.venue.update.mockResolvedValue({});
   mocks.prisma.event.findUnique.mockResolvedValue(null);
-  mocks.prisma.event.create.mockResolvedValue({});
+  mocks.prisma.event.findMany.mockResolvedValue([]);
+  mocks.prisma.event.create.mockResolvedValue({ id: 'event-new' });
   mocks.prisma.event.update.mockResolvedValue({});
+  mocks.prisma.eventSourceLink.upsert.mockResolvedValue({});
+  mocks.prisma.eventChange.create.mockResolvedValue({});
+  mocks.prisma.duplicateCandidate.upsert.mockResolvedValue({});
   mocks.connector.fetchEvents.mockResolvedValue([]);
 });
 
@@ -146,7 +175,7 @@ describe('syncSource', () => {
 
   it('updates an existing event instead of creating a duplicate', async () => {
     mocks.connector.fetchEvents.mockResolvedValue([makeEvent()]);
-    mocks.prisma.event.findUnique.mockResolvedValue({ id: 'event-1' });
+    mocks.prisma.event.findUnique.mockResolvedValue(existingRow());
 
     const result = await syncSource('src-1');
 

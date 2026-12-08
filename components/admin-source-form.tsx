@@ -6,6 +6,7 @@ import { createEventSourceAction } from '@/app/actions/sources';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { INGEST_CATEGORY_META } from '@/lib/ingest/categories';
 
 type SourceKind = 'TICKETMASTER' | 'SEATGEEK' | 'EVENTBRITE' | 'ICS' | 'DEVFOLIO';
 
@@ -57,7 +58,7 @@ export function AdminSourceForm() {
             required
             minLength={2}
             maxLength={80}
-            placeholder="Portland music calendar"
+            placeholder="Bengaluru music calendar"
           />
         </div>
         <div className="space-y-1.5">
@@ -98,7 +99,7 @@ export function AdminSourceForm() {
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
               <Label htmlFor="source-city">City</Label>
-              <Input id="source-city" name="city" required maxLength={80} placeholder="Portland" />
+              <Input id="source-city" name="city" required maxLength={80} placeholder="Bengaluru" />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="source-region">State / region</Label>
@@ -107,12 +108,11 @@ export function AdminSourceForm() {
             <div className="space-y-1.5">
               <Label htmlFor="source-category">Default category</Label>
               <select id="source-category" name="category" className={selectClass} defaultValue="community">
-                <option value="music">Music</option>
-                <option value="tech">Tech</option>
-                <option value="wellness">Wellness</option>
-                <option value="food">Food</option>
-                <option value="arts">Arts</option>
-                <option value="community">Community</option>
+                {Object.entries(INGEST_CATEGORY_META).map(([slug, meta]) => (
+                  <option key={slug} value={slug}>
+                    {meta.name}
+                  </option>
+                ))}
               </select>
             </div>
           </div>

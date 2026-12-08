@@ -2,12 +2,22 @@ import { z } from 'zod';
 import type { IngestCategorySlug, SourceKind } from '@/lib/ingest/types';
 
 export const ingestCategorySchema = z.enum([
+  'concerts',
   'music',
+  'comedy',
+  'theatre',
+  'film',
+  'hackathons',
   'tech',
-  'wellness',
+  'workshops',
+  'sports',
   'food',
+  'nightlife',
   'arts',
+  'wellness',
   'community',
+  'kids',
+  'networking',
 ]);
 
 export const apiSourceConfigSchema = z.object({

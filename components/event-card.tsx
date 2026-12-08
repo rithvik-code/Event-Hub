@@ -10,6 +10,33 @@ import { formatDistanceMiles } from '@/lib/geo';
 import { cn } from '@/lib/utils';
 import type { EventCardData } from '@/lib/events';
 
+function formatMoney(value: number, currency: string): string {
+  if (currency === 'INR') {
+    return `₹${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(value)}`;
+  }
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: currency || 'USD',
+    maximumFractionDigits: 0,
+  }).format(value);
+}
+
+export function priceLabel(event: EventCardData): string | null {
+  if (event.priceMin === 0 && event.priceMax === 0) return 'Free';
+  if (event.priceMin === null && event.priceMax === null) return null;
+  const min = event.priceMin ?? event.priceMax;
+  const max = event.priceMax ?? event.priceMin;
+  if (min === null || max === null) return null;
+  if (min === max) return formatMoney(min, event.currency);
+  return `${formatMoney(min, event.currency)}–${formatMoney(max, event.currency)}`;
+}
+
+const AVAILABILITY_LABEL: Record<string, string> = {
+  SOLD_OUT: 'Sold out',
+  WAITLIST: 'Waitlist',
+  POSTPONED: 'Postponed',
+};
+
 export function CalendarTile({ date, timezone }: { date: string; timezone: string }) {
   const d = new Date(date);
   const month = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: timezone }).format(d);
@@ -99,6 +126,23 @@ export function EventCard({
         {event.sourceName ? (
           <p className="mt-1.5 text-[11px] text-muted-foreground/80">Listed via {event.sourceName}</p>
         ) : null}
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {event.subcategory ? (
+            <span className="rounded-full border bg-secondary/50 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+              {event.subcategory}
+            </span>
+          ) : null}
+          {priceLabel(event) ? (
+            <span className="rounded-full border border-primary/20 bg-primary-soft px-2 py-0.5 text-[10px] font-semibold text-primary">
+              {priceLabel(event)}
+            </span>
+          ) : null}
+          {AVAILABILITY_LABEL[event.availability] ? (
+            <Badge variant="warning" className="px-2 py-0 text-[10px]">
+              {AVAILABILITY_LABEL[event.availability]}
+            </Badge>
+          ) : null}
+        </div>
 
         <div className="mt-auto flex items-center justify-between gap-3 border-t pt-3.5">
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -203,6 +247,9 @@ export function EventCardCompact({
               : ''}
           </span>
         </p>
+        {priceLabel(event) ? (
+          <p className="mt-1 text-[11px] font-semibold text-primary">{priceLabel(event)}</p>
+        ) : null}
         {!isPremium ? (
           <p className="mt-auto pt-2 text-[11px] text-muted-foreground/80">
             Free to browse · Premium to RSVP

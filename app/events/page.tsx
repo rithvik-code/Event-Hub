@@ -8,7 +8,16 @@ import { Pagination } from '@/components/pagination';
 import { EmptyState } from '@/components/empty-state';
 import { buttonVariants } from '@/components/ui/button';
 import { eventQuerySchema } from '@/lib/validation';
-import { getCategories, getVipEventCount, listEvents, filterTimezone, type EventCardData } from '@/lib/events';
+import {
+  getCategories,
+  getVipEventCount,
+  listEvents,
+  filterTimezone,
+  type EventCardData,
+} from '@/lib/events';
+import { getRecommendedEvents } from '@/lib/recommend.server';
+import { parseNaturalQuery } from '@/lib/search/natural';
+import { coordinatesForCity } from '@/lib/ingest/city-coords';
 import { getCitySummaries, getViewerLocation } from '@/lib/location-server';
 import { getViewer } from '@/lib/guards';
 import { isDevBillingEnabled } from '@/lib/env';
@@ -48,14 +57,43 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
         ? explicitCity.trim()
         : (location?.city ?? '');
 
+  const rawQuery = first(params.q) ?? '';
+  const natural = parseNaturalQuery(rawQuery);
+  const explicitWhen = first(params.when);
+  const explicitCategory = first(params.category);
+  const explicitRadius = first(params.radius);
+  const rawLat = first(params.lat);
+  const rawLng = first(params.lng);
+
+  // "within 15 km" needs a centre. Without device coordinates, use the known
+  // centre of the city being browsed so the phrase still works.
+  const cityCenter =
+    !rawLat && !rawLng && natural.radiusMiles && resolvedCity
+      ? coordinatesForCity(resolvedCity)
+      : null;
+
+  // A device-radius search must not also be pinned to the saved city: the
+  // nearest event is often just across a municipal boundary.
+  const deviceRadius = Boolean(rawLat && rawLng);
+  const scopedCity = deviceRadius ? '' : resolvedCity;
+
   const parsed = eventQuerySchema.safeParse({
-    q: first(params.q) ?? '',
-    category: first(params.category) ?? '',
-    city: resolvedCity,
-    when: first(params.when) ?? 'all',
-    lat: first(params.lat) ?? '',
-    lng: first(params.lng) ?? '',
-    radius: first(params.radius) ?? '',
+    q: natural.q || rawQuery,
+    category: explicitCategory || natural.category || '',
+    subcategory: first(params.subcategory) || natural.subcategory || '',
+    organiser: first(params.organiser) ?? '',
+    venue: first(params.venue) ?? '',
+    city: scopedCity,
+    when: explicitWhen || natural.when || 'all',
+    lat: rawLat || (cityCenter ? cityCenter.lat.toFixed(3) : ''),
+    lng: rawLng || (cityCenter ? cityCenter.lng.toFixed(3) : ''),
+    radius:
+      explicitRadius || (natural.radiusMiles ? String(natural.radiusMiles) : ''),
+    priceMin: first(params.priceMin) ?? '',
+    priceMax: first(params.priceMax) || (natural.priceMax ? String(natural.priceMax) : ''),
+    free: first(params.free) || (natural.free ? '1' : ''),
+    availability: first(params.availability),
+    sort: first(params.sort) ?? (rawLat && rawLng ? 'nearest' : 'soonest'),
     page: first(params.page) ?? 1,
     pageSize: first(params.pageSize) ?? 12,
   });
@@ -65,33 +103,66 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
     : {
         q: '',
         category: '',
-        city: resolvedCity,
+        subcategory: '',
+        organiser: '',
+        venue: '',
+        city: scopedCity,
         when: 'all' as const,
         lat: undefined,
         lng: undefined,
         radius: 25,
+        priceMin: undefined,
+        priceMax: undefined,
+        free: false,
+        availability: undefined,
+        sort: 'soonest' as const,
         page: 1,
         pageSize: 12,
       };
 
   const { user, entitlement } = await getViewer();
   const isPremium = Boolean(entitlement?.isPremium);
+  const recommended = filters.sort === 'recommended';
+
   const [result, categories, vipCount] = await Promise.all([
-    listEvents(isPremium, filters),
+    recommended
+      ? getRecommendedEvents({
+          premium: isPremium,
+          userId: user?.id ?? null,
+          city: filters.city || undefined,
+          center:
+            typeof filters.lat === 'number' && typeof filters.lng === 'number'
+              ? { lat: filters.lat, lng: filters.lng }
+              : null,
+          radiusMiles: filters.radius,
+          budgetMax: filters.priceMax ?? null,
+          limit: filters.pageSize,
+        }).then((events) => ({
+          events,
+          total: events.length,
+          page: 1,
+          pageSize: filters.pageSize,
+          totalPages: 1,
+        }))
+      : listEvents(isPremium, filters),
     getCategories(),
     isPremium ? Promise.resolve(0) : getVipEventCount(),
   ]);
   const devBilling = isDevBillingEnabled();
 
   const nearby = typeof filters.lat === 'number' && typeof filters.lng === 'number';
+  const radiusKm = Math.round(filters.radius * 1.609344);
   const categoryName = filters.category
     ? categories.find((category) => category.slug === filters.category)?.name
     : null;
-  const heading = nearby
-    ? `Events within ${filters.radius} miles`
-    : filters.city
-      ? `${categoryName ?? 'Events'} in ${filters.city}`
-      : (categoryName ?? 'All events');
+  const heading =
+    filters.sort === 'recommended'
+      ? `Picked for you${filters.city ? ` in ${filters.city}` : ''}`
+      : nearby
+        ? `${categoryName ?? 'Events'} within ${radiusKm} km`
+        : filters.city
+          ? `${categoryName ?? 'Events'} in ${filters.city}`
+          : (categoryName ?? 'All events');
 
   const cityParam = explicitCity === 'all' ? 'all' : filters.city || undefined;
   const groupCity = filters.city || location?.city;
@@ -99,7 +170,9 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
     ? filterTimezone({ city: groupCity })
     : (result.events[0]?.timezone ?? filterTimezone());
   const groups =
-    !nearby && filters.when === 'all' ? groupByDay(result.events, groupTimezone) : null;
+    !nearby && filters.when === 'all' && filters.sort === 'soonest'
+      ? groupByDay(result.events, groupTimezone)
+      : null;
 
   const widerRadiusHref = nearby
     ? (() => {
@@ -131,8 +204,18 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
             {result.total} {result.total === 1 ? 'event' : 'events'} coming up
             {filters.q ? ` matching “${filters.q}”` : ''}
             {filters.city ? ` in ${filters.city}` : ''}
-            {nearby ? ` within ${filters.radius} miles of you` : ''}. Browsing is always free.
+            {nearby ? ` within ${radiusKm} km of you` : ''}. Browsing is always free.
           </p>
+          {natural.explanation.length > 0 && rawQuery ? (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+              <span className="font-medium text-foreground">Interpreted as</span>
+              {natural.explanation.map((part) => (
+                <span key={part} className="rounded-full border bg-secondary/50 px-2 py-0.5">
+                  {part}
+                </span>
+              ))}
+            </div>
+          ) : null}
         </div>
         <Link
           href="/calendar"
@@ -147,13 +230,17 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
           categories={categories}
           cities={citySummaries.map((summary) => summary.city)}
           current={{
-            q: filters.q,
+            q: rawQuery || filters.q,
             category: filters.category,
             city: filters.city,
             when: filters.when,
             lat: filters.lat,
             lng: filters.lng,
             radius: filters.radius,
+            priceMax: filters.priceMax,
+            free: filters.free,
+            sort: filters.sort,
+            subcategory: filters.subcategory,
           }}
         />
       </div>
@@ -233,8 +320,12 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
             searchParams={{
               q: filters.q || undefined,
               category: filters.category || undefined,
+              subcategory: filters.subcategory || undefined,
               city: cityParam,
               when: filters.when !== 'all' ? filters.when : undefined,
+              priceMax: filters.priceMax ? String(filters.priceMax) : undefined,
+              free: filters.free ? '1' : undefined,
+              sort: filters.sort !== 'soonest' ? filters.sort : undefined,
               lat: nearby ? String(filters.lat) : undefined,
               lng: nearby ? String(filters.lng) : undefined,
               radius: nearby ? String(filters.radius) : undefined,

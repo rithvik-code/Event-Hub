@@ -26,6 +26,8 @@ type TicketmasterEvent = {
     genre?: { name?: string };
     subGenre?: { name?: string };
   }>;
+  priceRanges?: Array<{ min?: number; max?: number; currency?: string }>;
+  promoter?: { name?: string };
   _embedded?: {
     venues?: Array<{
       name?: string;
@@ -69,8 +71,15 @@ function normalizeEvent(
   now: Date,
 ): NormalizedEvent | null {
   if (!event.id || !event.name) return null;
-  const status = event.dates?.status?.code;
-  if (status === 'cancelled' || status === 'canceled') return null;
+  const status = event.dates?.status?.code?.toLowerCase();
+  const availability =
+    status === 'cancelled' || status === 'canceled'
+      ? 'CANCELLED'
+      : status === 'postponed'
+        ? 'POSTPONED'
+        : status === 'rescheduled'
+          ? 'POSTPONED'
+          : 'AVAILABLE';
 
   const timezone = event.dates?.start?.timezone ?? 'America/Los_Angeles';
   const startAt =
@@ -102,6 +111,15 @@ function normalizeEvent(
     summarize(event.info ?? event.pleaseNote ?? event.name, 180) ||
     `${event.name} at ${venue?.name ?? config.city ?? 'a local venue'}`;
 
+  const prices = event.priceRanges ?? [];
+  const priceMin = prices.length ? Math.min(...prices.map((range) => range.min ?? Infinity)) : null;
+  const priceMax = prices.length ? Math.max(...prices.map((range) => range.max ?? 0)) : null;
+  const tags = [
+    event.classifications?.[0]?.segment?.name,
+    event.classifications?.[0]?.genre?.name,
+    event.classifications?.[0]?.subGenre?.name,
+  ].filter((tag): tag is string => Boolean(tag));
+
   return {
     externalId: String(event.id),
     title: cleanText(event.name, 140),
@@ -122,6 +140,13 @@ function normalizeEvent(
     },
     heroImageUrl: bestImage(event),
     sourceUrl: safeHttpUrl(event.url),
+    organiser: cleanText(event.promoter?.name, 120) || null,
+    priceMin: Number.isFinite(priceMin) ? priceMin : null,
+    priceMax: Number.isFinite(priceMax) ? priceMax : null,
+    currency: prices[0]?.currency ?? 'INR',
+    bookingUrl: safeHttpUrl(event.url),
+    availability,
+    tags,
   };
 }
 

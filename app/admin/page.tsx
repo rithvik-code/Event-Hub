@@ -93,6 +93,12 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
         </div>
         <div className="flex flex-wrap gap-2 self-start">
           <Link
+            href="/admin/intelligence"
+            className={cn(buttonVariants({ variant: 'outline' }), 'gap-2')}
+          >
+            <BarChart3 className="size-4" /> Intelligence
+          </Link>
+          <Link
             href="/admin/sources"
             className={cn(buttonVariants({ variant: 'outline' }), 'gap-2')}
           >

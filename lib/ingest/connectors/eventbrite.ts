@@ -55,7 +55,13 @@ function normalizeEvent(
   now: Date,
 ): NormalizedEvent | null {
   if (!event.id) return null;
-  if (event.status === 'canceled' || event.status === 'cancelled') return null;
+  const status = event.status?.toLowerCase();
+  const availability =
+    status === 'canceled' || status === 'cancelled'
+      ? 'CANCELLED'
+      : status === 'postponed'
+        ? 'POSTPONED'
+        : 'AVAILABLE';
 
   const title = cleanText(event.name?.text ?? event.name?.html, 140);
   if (!title) return null;
@@ -89,6 +95,9 @@ function normalizeEvent(
     },
     heroImageUrl: safeImageUrl(event.logo?.url ?? event.logo_url),
     sourceUrl: safeHttpUrl(event.url),
+    bookingUrl: safeHttpUrl(event.url),
+    availability,
+    tags: event.category?.name ? [event.category.name] : [],
   };
 }
 

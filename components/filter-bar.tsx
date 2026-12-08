@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { MapPin, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowUpDown, IndianRupee, MapPin, Search, SlidersHorizontal, X } from 'lucide-react';
 import { LocationSearch } from '@/components/location-search';
 import { Button } from '@/components/ui/button';
 import { CategoryIcon } from '@/components/category-icon';
@@ -14,6 +14,22 @@ const WHEN_OPTIONS = [
   ['month', 'Next 30 days'],
 ] as const;
 
+const SORT_OPTIONS = [
+  ['soonest', 'Soonest'],
+  ['nearest', 'Nearest'],
+  ['cheapest', 'Cheapest'],
+  ['popular', 'Most popular'],
+  ['recommended', 'Best for you'],
+] as const;
+
+const PRICE_OPTIONS = [
+  ['', 'Any price'],
+  ['free', 'Free'],
+  ['500', 'Under ₹500'],
+  ['1000', 'Under ₹1,000'],
+  ['2000', 'Under ₹2,000'],
+] as const;
+
 type CurrentFilters = {
   q: string;
   category: string;
@@ -22,6 +38,10 @@ type CurrentFilters = {
   lat?: number;
   lng?: number;
   radius: number;
+  priceMax?: number;
+  free?: boolean;
+  sort: string;
+  subcategory?: string;
 };
 
 export function FilterBar({
@@ -37,8 +57,12 @@ export function FilterBar({
     current.q ||
       current.category ||
       current.when !== 'all' ||
+      current.priceMax ||
+      current.free ||
       (typeof current.lat === 'number' && typeof current.lng === 'number'),
   );
+
+  const priceKey = current.free ? 'free' : current.priceMax ? String(current.priceMax) : '';
 
   return (
     <div className="space-y-4">
@@ -53,7 +77,7 @@ export function FilterBar({
             name="q"
             type="search"
             defaultValue={current.q}
-            placeholder="Search events, venues, categories…"
+            placeholder="Try “hackathons within 15 km under ₹1000 this weekend”"
             className="h-11 w-full rounded-xl border border-input bg-background pl-9 pr-3 text-sm placeholder:text-muted-foreground focus-visible:border-ring"
           />
         </div>
@@ -64,6 +88,11 @@ export function FilterBar({
         {current.category ? <input type="hidden" name="category" value={current.category} /> : null}
         {current.city ? <input type="hidden" name="city" value={current.city} /> : null}
         {current.when !== 'all' ? <input type="hidden" name="when" value={current.when} /> : null}
+        {current.priceMax ? <input type="hidden" name="priceMax" value={current.priceMax} /> : null}
+        {current.free ? <input type="hidden" name="free" value="1" /> : null}
+        {current.sort && current.sort !== 'soonest' ? (
+          <input type="hidden" name="sort" value={current.sort} />
+        ) : null}
         {typeof current.lat === 'number' && typeof current.lng === 'number' ? (
           <>
             <input type="hidden" name="lat" value={current.lat} />
@@ -111,6 +140,40 @@ export function FilterBar({
 
       <div className="flex flex-wrap items-center gap-2">
         <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <IndianRupee className="size-3.5" /> Price
+        </span>
+        {PRICE_OPTIONS.map(([value, label]) => (
+          <FilterChip
+            key={label}
+            href={buildHref({
+              ...current,
+              free: value === 'free',
+              priceMax: value && value !== 'free' ? Number(value) : undefined,
+            })}
+            active={priceKey === value}
+          >
+            {label}
+          </FilterChip>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <ArrowUpDown className="size-3.5" /> Sort
+        </span>
+        {SORT_OPTIONS.map(([value, label]) => (
+          <FilterChip
+            key={value}
+            href={buildHref({ ...current, sort: value })}
+            active={(current.sort || 'soonest') === value}
+          >
+            {label}
+          </FilterChip>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <SlidersHorizontal className="size-3.5" /> Category
         </span>
         <FilterChip href={buildHref({ ...current, category: '' })} active={!current.category}>
@@ -139,6 +202,7 @@ export function FilterBar({
               city: current.city || 'all',
               when: 'all',
               radius: current.radius,
+              sort: 'soonest',
             })}
             className="ml-auto flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
           >
@@ -178,8 +242,12 @@ function buildHref(filters: Partial<CurrentFilters> & { city?: string }) {
   const params = new URLSearchParams();
   if (filters.q) params.set('q', filters.q);
   if (filters.category) params.set('category', filters.category);
+  if (filters.subcategory) params.set('subcategory', filters.subcategory);
   if (filters.city) params.set('city', filters.city);
   if (filters.when && filters.when !== 'all') params.set('when', filters.when);
+  if (filters.free) params.set('free', '1');
+  if (!filters.free && filters.priceMax) params.set('priceMax', String(filters.priceMax));
+  if (filters.sort && filters.sort !== 'soonest') params.set('sort', filters.sort);
   if (typeof filters.lat === 'number' && typeof filters.lng === 'number') {
     params.set('lat', String(filters.lat));
     params.set('lng', String(filters.lng));

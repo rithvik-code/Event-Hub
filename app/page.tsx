@@ -12,6 +12,7 @@ import {
   getUpcomingEvents,
   getVipEventCount,
 } from '@/lib/events';
+import { getRecommendedEvents } from '@/lib/recommend.server';
 import { getViewer } from '@/lib/guards';
 import { findNearestCity, getCitySummaries, getViewerLocation } from '@/lib/location-server';
 import { isDevBillingEnabled } from '@/lib/env';
@@ -40,12 +41,23 @@ export default async function HomePage() {
   const [location, citySummaries] = await Promise.all([getViewerLocation(), getCitySummaries()]);
   const city = location?.city ?? '';
 
-  const [categories, vipCount, rails, weekend, featured] = await Promise.all([
+  const [categories, vipCount, rails, weekend, featured, picked] = await Promise.all([
     getCategories(),
     getVipEventCount(),
     city ? getCityRails(isPremium, city, 8) : Promise.resolve([]),
     getUpcomingEvents(isPremium, { city: city || undefined, when: 'weekend', limit: 6 }),
     getUpcomingEvents(isPremium, { city: city || undefined, limit: 12 }),
+    getRecommendedEvents({
+      premium: isPremium,
+      userId: user?.id ?? null,
+      city: city || undefined,
+      center:
+        typeof location?.lat === 'number' && typeof location.lng === 'number'
+          ? { lat: location.lat, lng: location.lng }
+          : null,
+      radiusMiles: 25,
+      limit: 6,
+    }),
   ]);
 
   const hasCityEvents = rails.length > 0;
@@ -188,6 +200,18 @@ export default async function HomePage() {
           ))}
         </div>
       </section>
+
+      <EventRail
+        title="Picked for you"
+        subtitle={
+          user
+            ? 'Ranked by your city, interests, budget and what similar viewers liked.'
+            : 'A quality-first mix near you — sign in and it learns what you like.'
+        }
+        href={eventsHref(city, { sort: 'recommended' })}
+        events={picked}
+        isPremium={isPremium}
+      />
 
       {/* City rails */}
       {headingCity && hasCityEvents ? (

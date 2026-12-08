@@ -1,5 +1,5 @@
 import 'server-only';
-import { Prisma } from '@prisma/client';
+import { Prisma, $Enums } from '@prisma/client';
 import { addDays } from 'date-fns';
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 import { prisma } from '@/lib/db';
@@ -29,6 +29,13 @@ export type EventCardData = {
   category: { id: string; name: string; slug: string; color: string };
   venue: { name: string; city: string; region: string; lat: number | null; lng: number | null };
   sourceName: string | null;
+  subcategory: string | null;
+  organiser: string | null;
+  priceMin: number | null;
+  priceMax: number | null;
+  currency: string;
+  availability: string;
+  lastVerifiedAt: string | null;
   /** Present only for "near me" searches. */
   distanceMiles?: number | null;
 };
@@ -44,10 +51,22 @@ const eventCardSelect = {
   isVip: true,
   capacity: true,
   heroImageUrl: true,
+  subcategory: true,
+  organiser: true,
+  priceMin: true,
+  priceMax: true,
+  currency: true,
+  availability: true,
+  lastVerifiedAt: true,
   category: { select: { id: true, name: true, slug: true, color: true } },
   venue: { select: { name: true, city: true, region: true, lat: true, lng: true } },
   source: { select: { name: true } },
-  _count: { select: { rsrvs: { where: { status: 'GOING' as const } } } },
+  _count: {
+    select: {
+      rsrvs: { where: { status: 'GOING' as const } },
+      savedBy: true,
+    },
+  },
 } satisfies Prisma.EventSelect;
 
 type EventCardPayload = Prisma.EventGetPayload<{ select: typeof eventCardSelect }>;
@@ -68,18 +87,35 @@ export function toEventCard(event: EventCardPayload, distanceMiles?: number): Ev
     category: event.category,
     venue: event.venue,
     sourceName: event.source?.name ?? null,
+    subcategory: event.subcategory,
+    organiser: event.organiser,
+    priceMin: event.priceMin,
+    priceMax: event.priceMax,
+    currency: event.currency,
+    availability: event.availability,
+    lastVerifiedAt: event.lastVerifiedAt?.toISOString() ?? null,
     distanceMiles,
   };
 }
 
+export type EventSort = 'soonest' | 'nearest' | 'cheapest' | 'popular' | 'recommended';
+
 export type ListFilters = {
   q?: string;
   category?: string;
+  subcategory?: string;
   city?: string;
   when?: 'all' | 'today' | 'tomorrow' | 'weekend' | 'week' | 'month';
   lat?: number;
   lng?: number;
   radius?: number;
+  organiser?: string;
+  venue?: string;
+  priceMin?: number;
+  priceMax?: number;
+  free?: boolean;
+  availability?: string;
+  sort?: EventSort;
   page?: number;
   pageSize?: number;
   /** IANA timezone used to evaluate date filters. Derived from the city when omitted. */
@@ -128,26 +164,64 @@ export function filterTimezone(filters: ListFilters = {}): string {
 
 export function publicEventWhere(premium: boolean, filters: ListFilters = {}): Prisma.EventWhereInput {
   const now = new Date();
+  const and: Prisma.EventWhereInput[] = [];
   const where: Prisma.EventWhereInput = {
     isPublished: true,
+    mergedIntoId: null,
+    availability: { notIn: ['CANCELLED', 'ENDED'] },
     ...(premium ? {} : { isVip: false }),
   };
 
   if (filters.q?.trim()) {
     const q = filters.q.trim();
-    where.OR = [
-      { title: { contains: q, mode: 'insensitive' } },
-      { summary: { contains: q, mode: 'insensitive' } },
-      { description: { contains: q, mode: 'insensitive' } },
-      { venue: { is: { name: { contains: q, mode: 'insensitive' } } } },
-      { category: { is: { name: { contains: q, mode: 'insensitive' } } } },
-    ];
+    and.push({
+      OR: [
+        { title: { contains: q, mode: 'insensitive' } },
+        { summary: { contains: q, mode: 'insensitive' } },
+        { description: { contains: q, mode: 'insensitive' } },
+        { subcategory: { contains: q, mode: 'insensitive' } },
+        { organiser: { contains: q, mode: 'insensitive' } },
+        { venue: { is: { name: { contains: q, mode: 'insensitive' } } } },
+        { category: { is: { name: { contains: q, mode: 'insensitive' } } } },
+      ],
+    });
   }
 
   if (filters.category) where.category = { is: { slug: filters.category } };
+  if (filters.subcategory) {
+    where.subcategory = { equals: filters.subcategory, mode: 'insensitive' };
+  }
+  if (filters.organiser) {
+    where.organiser = { contains: filters.organiser, mode: 'insensitive' };
+  }
+  if (filters.availability) {
+    where.availability = filters.availability as $Enums.EventAvailability;
+  }
+
+  if (filters.free) {
+    and.push({ OR: [{ priceMin: 0 }, { priceMax: 0 }] });
+  } else {
+    if (typeof filters.priceMax === 'number') {
+      and.push({
+        OR: [{ priceMin: { lte: filters.priceMax } }, { priceMax: { lte: filters.priceMax } }],
+      });
+    }
+    if (typeof filters.priceMin === 'number') {
+      and.push({
+        OR: [{ priceMax: { gte: filters.priceMin } }, { priceMin: { gte: filters.priceMin } }],
+      });
+    }
+  }
 
   const venue = venueFilter(filters);
   if (venue) where.venue = { is: venue };
+  if (filters.venue) {
+    where.venue = {
+      is: { ...venue, name: { contains: filters.venue, mode: 'insensitive' } },
+    };
+  }
+
+  if (and.length > 0) where.AND = and;
 
   const when = filters.when ?? 'all';
   const timezone = filterTimezone(filters);
@@ -182,13 +256,21 @@ export async function listEvents(premium: boolean, filters: ListFilters = {}) {
   const pageSize = Math.min(Math.max(filters.pageSize ?? 12, 1), 24);
   const where = publicEventWhere(premium, filters);
   const nearby = isValidCoordinates(filters.lat, filters.lng);
+  const sort = filters.sort ?? (nearby ? 'nearest' : 'soonest');
 
   if (!nearby) {
+    const orderBy: Prisma.EventOrderByWithRelationInput[] =
+      sort === 'cheapest'
+        ? [{ priceMin: 'asc' }, { startAt: 'asc' }]
+        : sort === 'popular'
+          ? [{ rsrvs: { _count: 'desc' } }, { startAt: 'asc' }]
+          : [{ startAt: 'asc' }];
+
     const [rows, total] = await Promise.all([
       prisma.event.findMany({
         where,
         select: eventCardSelect,
-        orderBy: { startAt: 'asc' },
+        orderBy,
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),
@@ -216,7 +298,7 @@ export async function listEvents(premium: boolean, filters: ListFilters = {}) {
     take: NEARBY_SCAN_LIMIT,
   });
 
-  const ranked = rows
+  const withDistance = rows
     .map((row) => {
       const venue = row.venue;
       if (venue.lat === null || venue.lng === null) return null;
@@ -226,11 +308,16 @@ export async function listEvents(premium: boolean, filters: ListFilters = {}) {
     .filter(
       (item): item is { row: (typeof rows)[number]; distanceMiles: number } =>
         item !== null && item.distanceMiles <= radius,
-    )
-    .sort(
-      (a, b) =>
-        a.distanceMiles - b.distanceMiles || a.row.startAt.getTime() - b.row.startAt.getTime(),
     );
+
+  const price = (row: (typeof rows)[number]) =>
+    row.priceMin ?? row.priceMax ?? Number.POSITIVE_INFINITY;
+  const ranked = withDistance.sort((a, b) => {
+    if (sort === 'cheapest') return price(a.row) - price(b.row) || a.distanceMiles - b.distanceMiles;
+    if (sort === 'popular') return b.row._count.rsrvs - a.row._count.rsrvs || a.distanceMiles - b.distanceMiles;
+    if (sort === 'soonest') return a.row.startAt.getTime() - b.row.startAt.getTime();
+    return a.distanceMiles - b.distanceMiles || a.row.startAt.getTime() - b.row.startAt.getTime();
+  });
 
   const total = ranked.length;
   const start = (page - 1) * pageSize;
@@ -337,12 +424,26 @@ export async function getCities() {
 }
 
 export async function getVipEventCount() {
-  return prisma.event.count({ where: { isPublished: true, isVip: true, startAt: { gte: new Date() } } });
+  return prisma.event.count({
+    where: {
+      isPublished: true,
+      isVip: true,
+      mergedIntoId: null,
+      availability: { notIn: ['CANCELLED', 'ENDED'] },
+      startAt: { gte: new Date() },
+    },
+  });
 }
 
 export async function getVipEvents() {
   const rows = await prisma.event.findMany({
-    where: { isPublished: true, isVip: true, startAt: { gte: new Date() } },
+    where: {
+      isPublished: true,
+      isVip: true,
+      mergedIntoId: null,
+      availability: { notIn: ['CANCELLED', 'ENDED'] },
+      startAt: { gte: new Date() },
+    },
     select: eventCardSelect,
     orderBy: { startAt: 'asc' },
   });
@@ -355,6 +456,8 @@ const detailSelect = {
   createdAt: true,
   categoryId: true,
   sourceUrl: true,
+  bookingUrl: true,
+  ageRestriction: true,
   venue: {
     select: {
       name: true,
@@ -380,6 +483,8 @@ export type PublicEventDetail = {
     createdAt: string;
     categoryId: string;
     sourceUrl: string | null;
+    bookingUrl: string | null;
+    ageRestriction: string | null;
     venueDetail: {
       addressLine: string;
       postalCode: string;
@@ -399,7 +504,7 @@ export async function getEventDetail(
   options: { premium: boolean; userId?: string | null },
 ): Promise<PublicEventDetail | EventDetailLocked | null> {
   const event = await prisma.event.findFirst({
-    where: { slug, isPublished: true },
+    where: { slug, isPublished: true, mergedIntoId: null },
     select: detailSelect,
   });
 
@@ -454,6 +559,8 @@ export async function getEventDetail(
       createdAt: event.createdAt.toISOString(),
       categoryId: event.categoryId,
       sourceUrl: event.sourceUrl,
+      bookingUrl: event.bookingUrl,
+      ageRestriction: event.ageRestriction,
       venueDetail: {
         addressLine: event.venue.addressLine,
         postalCode: event.venue.postalCode,
@@ -472,6 +579,8 @@ export async function getRelatedEvents(
   const rows = await prisma.event.findMany({
     where: {
       isPublished: true,
+      mergedIntoId: null,
+      availability: { notIn: ['CANCELLED', 'ENDED'] },
       startAt: { gte: new Date() },
       id: { not: options.excludeId },
       ...(premium ? {} : { isVip: false }),
@@ -488,6 +597,8 @@ export async function getCalendarEvents(premium: boolean, from: Date, to: Date) 
   const rows = await prisma.event.findMany({
     where: {
       isPublished: true,
+      mergedIntoId: null,
+      availability: { notIn: ['CANCELLED', 'ENDED'] },
       ...(premium ? {} : { isVip: false }),
       startAt: { gte: from, lte: to },
     },
