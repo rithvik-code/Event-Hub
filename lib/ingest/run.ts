@@ -230,6 +230,7 @@ type ExistingEvent = {
   organiser: string | null;
   bookingUrl: string | null;
   sourceId: string | null;
+  mergedIntoId: string | null;
 };
 
 async function recordChange(
@@ -546,8 +547,60 @@ async function upsertEvent(
       organiser: true,
       bookingUrl: true,
       sourceId: true,
+      mergedIntoId: true,
     },
   })) as ExistingEvent | null;
+
+  if (existing?.mergedIntoId) {
+    // This listing was merged into a canonical event. Keep the hidden row's
+    // data current (it still owns the source key) but let the surviving event
+    // carry the public status, so a later source sync cannot resurrect it.
+    const target = await prisma.event.findUnique({
+      where: { id: existing.mergedIntoId },
+      select: { id: true, startAt: true, endAt: true, availability: true },
+    });
+    if (target) {
+      await prisma.event.update({
+        where: { id: existing.id },
+        data: { ...data, isPublished: false, mergedIntoId: target.id },
+      });
+      await prisma.event.update({
+        where: { id: target.id },
+        data: {
+          startAt: data.startAt,
+          endAt: data.endAt,
+          availability: data.availability,
+          lastSeenAt: now,
+          lastVerifiedAt: now,
+        },
+      });
+      await linkSource(target.id, sourceId, event, false, now);
+
+      if (target.availability !== data.availability) {
+        await recordChange(
+          target.id,
+          'UPDATED',
+          'availability',
+          target.availability,
+          data.availability,
+          sourceId,
+          'Refreshed via merged source',
+        );
+      }
+      if (Math.abs(target.startAt.getTime() - data.startAt.getTime()) > 60_000) {
+        await recordChange(
+          target.id,
+          'TIME_CHANGED',
+          'startAt',
+          target.startAt.toISOString(),
+          data.startAt.toISOString(),
+          sourceId,
+          'Refreshed via merged source',
+        );
+      }
+      return 'merged';
+    }
+  }
 
   if (existing) {
     const changes: Array<{
