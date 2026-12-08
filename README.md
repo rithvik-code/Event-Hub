@@ -22,6 +22,7 @@ Stripe Billing, Zod, and Resend.
 - [Environment variables](#environment-variables)
 - [Email setup (Resend)](#email-setup-resend)
 - [Nearby discovery and event ingestion](#nearby-discovery-and-event-ingestion)
+- [Event intelligence engine](docs/event-intelligence.md)
 - [Target platform architecture](docs/architecture.md)
 - [Stripe setup](#stripe-setup)
 - [Testing](#testing)
@@ -223,6 +224,9 @@ paid time. The same entitlement helper therefore gates both payment methods.
 | `POST /api/webhooks/stripe` | Raw-body signature verification |
 | `GET /api/cron/reminders` | Requires `CRON_SECRET` in production |
 | `GET /api/cron/ingest` | Requires `CRON_SECRET` in production; syncs all enabled sources |
+| `GET /api/cron/verify` | Requires `CRON_SECRET` in production; re-reads due sources and closes finished events |
+| `GET /api/events` | Public browse JSON; supports NL query, price/date/radius filters, sorts |
+| `GET /api/recommendations` | Personalised (or quality-first anonymous) ranking |
 | `/api/auth/[...nextauth]` | Auth.js handlers |
 
 ---
@@ -592,8 +596,9 @@ Target: **Vercel + Neon**.
 3. Run `npx prisma migrate deploy`, then
    `SEED_CATEGORIES_ONLY=1 npm run db:seed:cities` to provision the category
    list (or `npm run db:seed:cities` to also add demo events).
-4. Deploy. `vercel.json` schedules `/api/cron/reminders` and
-   `/api/cron/ingest`; set `CRON_SECRET` and Vercel signs each request with
+4. Deploy. `vercel.json` schedules `/api/cron/reminders`,
+   `/api/cron/ingest`, and `/api/cron/verify`; set `CRON_SECRET` and Vercel
+   signs each request with
    `Authorization: Bearer $CRON_SECRET`. Vercel Hobby allows one run per day, so
    use an external scheduler if reminders need to fire more often.
 5. Create your account on the live site, then run
