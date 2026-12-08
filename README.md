@@ -254,6 +254,7 @@ See [`.env.example`](./.env.example) for the full annotated list.
 | `EVENTBRITE_TOKEN` | Optional | Enables the Eventbrite connector |
 | `ICS_ALLOWED_HOSTS` | Optional | Comma-separated hosts allowed for ICS feeds (SSRF allowlist) |
 | `UPSTASH_REDIS_REST_URL` / `_TOKEN` | Optional | Reserved; DB limiter is default |
+| `RECOMMENDATION_WEIGHTS` | No | JSON overrides for ranking weights (see `docs/event-intelligence.md`) |
 
 Production fails fast if required secrets are missing (`lib/env.ts`).
 

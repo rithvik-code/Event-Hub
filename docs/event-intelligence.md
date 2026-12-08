@@ -118,10 +118,11 @@ and `/api/events` show the interpretation as chips above the results.
 | Popularity | 0.08 |
 | Availability | 0.06 |
 
-Weights are configurable per call. Viewer taste is built from `EventInteraction`
-rows, saved events, and RSVPs; collaborative signal comes from other viewers who
-engaged with the same seeds. Anonymous viewers get a neutral, quality- and
-location-led list rather than an empty one.
+Weights are configurable per call or per environment
+(`RECOMMENDATION_WEIGHTS='{"location":0.3,"interest":0.25}'`). Viewer taste is
+built from `EventInteraction` rows, saved events, and RSVPs; collaborative
+signal comes from other viewers who engaged with the same seeds. Anonymous
+viewers get a neutral, quality- and location-led list rather than an empty one.
 
 Surfaces: `sort=recommended` on `/events`, `GET /api/recommendations`, and the
 "Picked for you" heading.

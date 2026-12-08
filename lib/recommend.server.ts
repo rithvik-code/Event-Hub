@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { publicEventWhere, toEventCard, type EventCardData } from '@/lib/events';
 import {
+  DEFAULT_WEIGHTS,
   rankEvents,
   type RankCandidate,
   type RankingWeights,
@@ -18,6 +19,29 @@ const INTERACTION_WEIGHTS: Record<string, number> = {
 };
 
 const SIGNAL_EVENT_LIMIT = 240;
+
+/**
+ * Weights can be tuned per environment without a deploy, e.g.
+ * RECOMMENDATION_WEIGHTS='{"location":0.3,"interest":0.25}'.
+ * Unknown or non-numeric keys are ignored so a typo degrades to defaults.
+ */
+function configuredWeights(): RankingWeights | undefined {
+  const raw = process.env.RECOMMENDATION_WEIGHTS;
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as Partial<RankingWeights>;
+    const merged = { ...DEFAULT_WEIGHTS };
+    for (const key of Object.keys(merged) as Array<keyof RankingWeights>) {
+      const value = parsed[key];
+      if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1) {
+        merged[key] = value;
+      }
+    }
+    return merged;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Accumulate taste from everything the viewer has done on the site. */
 export async function buildViewerSignals(
@@ -260,7 +284,7 @@ export async function getRecommendedEvents(options: {
   }));
 
   return rankEvents(candidates, signals, {
-    weights: options.weights,
+    weights: options.weights ?? configuredWeights(),
     limit: options.limit ?? 8,
   }).map(({ event, score, reasons }) => ({
     ...toEventCard(event.row),
